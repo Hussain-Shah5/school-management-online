@@ -151,6 +151,16 @@ function mulberry32(a) {
   };
 }
 const CLASSES = ['Nursery', 'KG', '1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+// Class order for sorting (NOT alphabetical: Nursery, KG, 1, 2, ... 10).
+// Alphabetical ORDER BY puts Class 10 second (1, 10, 2, 3...), which is
+// wrong everywhere classes are listed — students, fees, results,
+// dashboard chart, attendance export.
+const CLASS_ORDER_SQL = (col) => `CASE ${col} WHEN 'Nursery' THEN 0 WHEN 'KG' THEN 1 ELSE 2+CAST(${col} AS INTEGER) END`;
+// "Today" in Pakistan time (the school's timezone). The dashboard date
+// used to default to a hardcoded demo date (2026-11-25); it must default
+// to today.
+const todayPKT = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Karachi' });
+const monthPKT = () => todayPKT().slice(0, 7);
 const CLASS_COUNTS = { Nursery: 18, KG: 20, '1': 22, '2': 19, '3': 24, '4': 21, '5': 23, '6': 18, '7': 25, '8': 20, '9': 22, '10': 17 };
 const CLASS_FEES = { Nursery: 1500, KG: 1500, '1': 1500, '2': 1700, '3': 1800, '4': 2000, '5': 2100, '6': 2300, '7': 2400, '8': 2500, '9': 2500, '10': 2700 };
 // Sum check: 18*1500+20*1500+22*1500+19*1700+24*1800+21*2000+23*2100+18*2300+25*2400+20*2500+22*2500+17*2700 = 508100
@@ -1156,14 +1166,14 @@ app.get('/api/my-teacher', requireRole('teacher'), (req, res) => {
 
 // dashboard (scoped by role — teachers never get fees/salaries, parents only get their child)
 app.get('/api/dashboard', requireAuth, (req, res) => {
-  const today = req.query.today || '2026-11-25';
-  const month = req.query.month || '2026-11';
+  const today = req.query.today || todayPKT();
+  const month = req.query.month || monthPKT();
   const role = req.session.role || 'admin';
   if (role === 'teacher') {
     const my = teacherClasses(req);
     const myAssign = db.prepare('SELECT * FROM teacher_assignments WHERE teacher_id=?').all(req.session.teacherId);
     const myStudents = my.length ? db.prepare("SELECT COUNT(*) c FROM students WHERE status='active' AND class_name IN (" + my.map(() => '?').join(',') + ')').get(...my).c : 0;
-    const att = my.length ? db.prepare('SELECT status, COUNT(*) c FROM attendance WHERE date=? AND class_name IN (' + my.map(() => '?').join(',') + ') GROUP BY status').all(today, ...my) : [];
+    const att = my.length ? db.prepare("SELECT a.status, COUNT(*) c FROM attendance a JOIN students s ON s.id=a.student_id WHERE a.date=? AND s.status='active' AND a.class_name IN (" + my.map(() => '?').join(',') + ') GROUP BY a.status').all(today, ...my) : [];
     const present = presentCount(att);
     const late = lateCount(att);
     const prof = teacherProfile(req.session.teacherId);
@@ -1189,20 +1199,34 @@ app.get('/api/dashboard', requireAuth, (req, res) => {
   }
   const total = db.prepare("SELECT COUNT(*) c FROM students WHERE status='active'").get().c;
   const totalAll = db.prepare('SELECT COUNT(*) c FROM students').get().c;
-  const att = db.prepare('SELECT status, COUNT(*) c FROM attendance WHERE date=? GROUP BY status').all(today);
+  // Attendance counts ONLY currently-active students: counting every
+  // attendance row for the date (including students marked Left after
+  // the attendance was taken) made the footer sum (224+4+9+4=241) differ
+  // from Active students (239). One definition now: Present Today =
+  // Present + Late, and Present + Late + Absent + Leave + Not marked =
+  // Active students, exactly.
+  const att = db.prepare("SELECT a.status, COUNT(*) c FROM attendance a JOIN students s ON s.id=a.student_id WHERE a.date=? AND s.status='active' GROUP BY a.status").all(today);
   // Late counts as present: Present Today = Present + Late.
   const present = presentCount(att);
   const late = lateCount(att);
+  const statusCount = (rows, st) => { const r = rows.find(a => a.status === st); return r ? (r.c || 0) : 0; };
+  const presentRaw = statusCount(att, 'Present');
+  const absentCount = statusCount(att, 'Absent');
+  const leaveCount = statusCount(att, 'Leave');
+  const markedCount = att.reduce((a, r) => a + (r.c || 0), 0);
+  const notMarked = Math.max(0, total - markedCount);
   const fees = db.prepare('SELECT COALESCE(SUM(amount),0) total, COALESCE(SUM(paid),0) collected FROM fees WHERE month=?').get(month);
   const pending = db.prepare("SELECT COUNT(*) c FROM fees WHERE month=? AND status!='paid'").get(month).c;
   const teachers = db.prepare('SELECT COUNT(*) c FROM teachers').get().c;
   const staffAttToday = db.prepare('SELECT status, COUNT(*) c FROM staff_attendance WHERE date=? GROUP BY status').all(today);
   const staffPresent = presentCount(staffAttToday);
   const staffLate = lateCount(staffAttToday);
+  const feeAlertRows = db.prepare("SELECT f.student_id, s.name, s.class_name, (f.amount-f.paid) pending FROM fees f JOIN students s ON s.id=f.student_id WHERE f.month=? AND f.status!='paid' ORDER BY pending DESC LIMIT 5").all(month);
+  const feeAlerts = { pendingCount: pending, pendingAmount: fees.total - fees.collected, top: feeAlertRows };
   const left = db.prepare('SELECT COUNT(*) c FROM leaving_records').get().c;
   const promoted = db.prepare('SELECT COUNT(*) c FROM promotions').get().c;
-  const byClass = db.prepare("SELECT class_name, COUNT(*) c FROM students WHERE status='active' GROUP BY class_name").all();
-  res.json({ role, total, totalAll, today, month, present, late, attendance: att, feesTotal: fees.total, feesCollected: fees.collected, feesPending: fees.total - fees.collected, feesPendingCount: pending, teachers, staffPresent, staffLate, left, promoted, byClass });
+  const byClass = db.prepare("SELECT class_name, COUNT(*) c FROM students WHERE status='active' GROUP BY class_name ORDER BY " + CLASS_ORDER_SQL('class_name')).all();
+  res.json({ role, total, totalAll, today, month, present, late, presentRaw, absentCount, leaveCount, markedCount, notMarked, attendance: att, feesTotal: fees.total, feesCollected: fees.collected, feesPending: fees.total - fees.collected, feesPendingCount: pending, feeAlerts, teachers, staffPresent, staffLate, left, promoted, byClass });
 });
 
 // students
@@ -1239,7 +1263,7 @@ app.get('/api/students', requireAuth, (req, res) => {
     if (cls && !my.includes(cls)) return res.json([]);
     sql += ' AND class_name IN (' + my.map(() => '?').join(',') + ')'; p.push(...my);
   }
-  sql += ' ORDER BY class_name, CAST(roll_no AS INTEGER)';
+  sql += ' ORDER BY ' + CLASS_ORDER_SQL('class_name') + ', CAST(roll_no AS INTEGER)';
   res.json(db.prepare(sql).all(...p));
 });
 app.get('/api/classes', requireAuth, (req, res) => res.json(CLASSES));
@@ -1372,7 +1396,7 @@ app.get('/api/attendance', requireAuth, (req, res) => {
     sql += ' AND a.class_name IN (' + my.map(() => '?').join(',') + ')'; p.push(...my);
   }
   if (cls) { sql += ' AND a.class_name=?'; p.push(cls); }
-  res.json(db.prepare(sql + ' ORDER BY a.class_name, s.name').all(...p));
+  res.json(db.prepare(sql + ' ORDER BY ' + CLASS_ORDER_SQL('a.class_name') + ', s.name').all(...p));
 });
 // Who may mark attendance for a class on a date? Admin: anyone. Teacher:
 // only the teacher who holds Period 1 for that class on that weekday.
@@ -1451,15 +1475,15 @@ app.get('/api/attendance/summary', requireAuth, (req, res) => {
 
 // fees
 app.get('/api/fees', requireAdmin, (req, res) => {
-  const month = req.query.month || '2026-11';
+  const month = req.query.month || monthPKT();
   const { search, class: cls } = req.query;
   let sql = 'SELECT f.*, s.name, s.class_name, s.father_name, s.b_form_no FROM fees f JOIN students s ON s.id=f.student_id WHERE f.month=?'; const p = [month];
   if (cls) { sql += ' AND s.class_name=?'; p.push(cls); }
   if (search) { sql += ' AND (s.name LIKE ? OR s.father_name LIKE ? OR s.roll_no LIKE ? OR s.b_form_no LIKE ?)'; p.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
-  res.json(db.prepare(sql + ' ORDER BY s.class_name, s.name').all(...p));
+  res.json(db.prepare(sql + ' ORDER BY ' + CLASS_ORDER_SQL('s.class_name') + ', s.name').all(...p));
 });
 app.post('/api/fees/generate', requireAdmin, (req, res) => {
-  const month = (req.body || {}).month || '2026-11';
+  const month = (req.body || {}).month || monthPKT();
   const students = db.prepare('SELECT id, monthly_fee FROM students').all();
   const ins = db.prepare('INSERT OR IGNORE INTO fees (student_id,month,amount,paid,status) VALUES (?,?,?,0,?)');
   let n = 0; for (const s of students) { const r = ins.run(s.id, month, s.monthly_fee, 'pending'); if (r.changes) n++; }
@@ -1489,7 +1513,7 @@ app.get('/api/results', requireAuth, (req, res) => {
   if (exam) { sql += ' AND r.exam=?'; p.push(exam); }
   if (cls) { sql += ' AND s.class_name=?'; p.push(cls); }
   if (search) { sql += ' AND (s.name LIKE ? OR s.roll_no LIKE ? OR r.subject LIKE ?)'; p.push(`%${search}%`, `%${search}%`, `%${search}%`); }
-  let rows = db.prepare(sql + ' ORDER BY s.class_name, s.name, r.subject').all(...p);
+  let rows = db.prepare(sql + ' ORDER BY ' + CLASS_ORDER_SQL('s.class_name') + ', s.name, r.subject').all(...p);
   const role = req.session.role || 'admin';
   if (role === 'parent') { const ids = new Set(linkedChildIds(req)); rows = rows.filter(r => ids.has(r.student_id)); }
   if (role === 'teacher') {
@@ -1548,7 +1572,7 @@ app.get('/api/notifications', requireAuth, (req, res) => {
     const unread = db.prepare('SELECT COUNT(*) c FROM notifications WHERE student_id IN (' + ids.map(() => '?').join(',') + ') AND is_read=0').get(...ids).c;
     return res.json({ notifications: rows, unreadCount: unread });
   }
-  let sql = 'SELECT n.*, s.name student_name, s.class_name, u.username parent_username FROM notifications n JOIN students s ON s.id=n.student_id LEFT JOIN users u ON u.id=n.parent_user_id WHERE 1=1';
+  let sql = "SELECT n.*, s.name student_name, s.class_name, s.father_name parent_name, u.username parent_username FROM notifications n JOIN students s ON s.id=n.student_id LEFT JOIN users u ON u.id=n.parent_user_id WHERE 1=1";
   const p = [];
   if (type) { sql += ' AND n.type=?'; p.push(type); }
   if (req.query.student_id) { sql += ' AND n.student_id=?'; p.push(Number(req.query.student_id)); }
@@ -1741,13 +1765,13 @@ app.post('/api/staff-attendance', requireAdmin, (req, res) => {
 // leaving / promotions
 app.get('/api/leaving', requireAdmin, (req, res) => {
   const { search } = req.query;
-  let sql = 'SELECT l.*, s.name, s.father_name, s.phone FROM leaving_records l JOIN students s ON s.id=l.student_id WHERE 1=1'; const p = [];
+  let sql = 'SELECT l.*, s.name, s.father_name, s.phone, s.roll_no FROM leaving_records l JOIN students s ON s.id=l.student_id WHERE 1=1'; const p = [];
   if (search) { sql += ' AND (s.name LIKE ? OR s.father_name LIKE ? OR l.reason LIKE ? OR l.slc_number LIKE ?)'; p.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
   res.json(db.prepare(sql + ' ORDER BY l.leaving_date DESC').all(...p));
 });
 app.get('/api/promotions', requireAdmin, (req, res) => {
   const { search } = req.query;
-  let sql = 'SELECT p.*, s.name, s.class_name FROM promotions p JOIN students s ON s.id=p.student_id WHERE 1=1'; const p = [];
+  let sql = 'SELECT p.*, s.name, s.class_name, s.roll_no FROM promotions p JOIN students s ON s.id=p.student_id WHERE 1=1'; const p = [];
   if (search) { sql += ' AND (s.name LIKE ? OR p.exam LIKE ?)'; p.push(`%${search}%`, `%${search}%`); }
   res.json(db.prepare(sql + ' ORDER BY p.date DESC, s.name LIMIT 500').all(...p));
 });
@@ -1939,19 +1963,19 @@ app.get('/api/export/students', requireAdmin, (req, res) => {
   let sql = 'SELECT * FROM students WHERE 1=1'; const p = [];
   if (cls) { sql += ' AND class_name=?'; p.push(cls); }
   if (search) { sql += ' AND (name LIKE ? OR father_name LIKE ? OR roll_no LIKE ? OR b_form_no LIKE ?)'; p.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`); }
-  const rows = db.prepare(sql + ' ORDER BY class_name, CAST(roll_no AS INTEGER)').all(...p);
+  const rows = db.prepare(sql + ' ORDER BY ' + CLASS_ORDER_SQL('class_name') + ', CAST(roll_no AS INTEGER)').all(...p);
   sendCsv(res, 'students.csv', ['ID', 'Name', 'Father Name', 'Class', 'Section', 'Roll No', 'Parent Phone', 'B-Form No', 'Monthly Fee (Rs)', 'Admission Date', 'Status'],
     rows.map(s => [s.id, s.name, s.father_name, s.class_name, s.section, s.roll_no, s.phone, s.b_form_no || '', s.monthly_fee, s.admission_date, s.status]));
 });
 app.get('/api/export/fees', requireAdmin, (req, res) => {
-  const month = req.query.month || '2026-11';
-  const rows = db.prepare('SELECT f.*, s.name, s.class_name FROM fees f JOIN students s ON s.id=f.student_id WHERE f.month=? ORDER BY s.class_name, s.name').all(month);
+  const month = req.query.month || monthPKT();
+  const rows = db.prepare('SELECT f.*, s.name, s.class_name FROM fees f JOIN students s ON s.id=f.student_id WHERE f.month=? ORDER BY ' + CLASS_ORDER_SQL('s.class_name') + ', s.name').all(month);
   sendCsv(res, 'fees-' + month + '.csv', ['Student', 'Class', 'Month', 'Amount (Rs)', 'Paid (Rs)', 'Pending (Rs)', 'Status', 'Payment Method', 'Payment Date'],
     rows.map(f => [f.name, f.class_name, f.month, f.amount, f.paid, f.amount - f.paid, f.status, f.payment_method || '', f.payment_date || '']));
 });
 app.get('/api/export/results', requireAdmin, (req, res) => {
   const exam = req.query.exam || 'Mid Term 2026';
-  const rows = db.prepare('SELECT r.*, s.name, s.class_name FROM results r JOIN students s ON s.id=r.student_id WHERE r.exam=? ORDER BY s.class_name, s.name, r.subject').all(exam);
+  const rows = db.prepare('SELECT r.*, s.name, s.class_name FROM results r JOIN students s ON s.id=r.student_id WHERE r.exam=? ORDER BY ' + CLASS_ORDER_SQL('s.class_name') + ', s.name, r.subject').all(exam);
   sendCsv(res, 'results.csv', ['Student', 'Class', 'Exam', 'Subject', 'Marks', 'Total Marks', 'Percentage'],
     rows.map(r => [r.name, r.class_name, r.exam, r.subject, r.marks, r.total_marks, Math.round(r.marks / r.total_marks * 1000) / 10]));
 });
@@ -1960,9 +1984,9 @@ app.get('/api/export/attendance', requireAdmin, (req, res) => {
   let sql = 'SELECT a.*, s.name FROM attendance a JOIN students s ON s.id=a.student_id WHERE 1=1'; const p = [];
   if (date) { sql += ' AND a.date=?'; p.push(date); }
   else if (month) { sql += ' AND substr(a.date,1,7)=?'; p.push(month); }
-  else { sql += ' AND a.date=?'; p.push('2026-11-25'); }
+  else { sql += ' AND a.date=?'; p.push(todayPKT()); }
   if (cls) { sql += ' AND a.class_name=?'; p.push(cls); }
-  const rows = db.prepare(sql + ' ORDER BY a.date, a.class_name, s.name').all(...p);
+  const rows = db.prepare(sql + ' ORDER BY a.date, ' + CLASS_ORDER_SQL('a.class_name') + ', s.name').all(...p);
   sendCsv(res, 'attendance.csv', ['Student', 'Class', 'Date', 'Status'],
     rows.map(a => [a.name, a.class_name, a.date, a.status]));
 });
