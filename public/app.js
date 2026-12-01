@@ -54,6 +54,11 @@ const I18N = {
     cardClass: 'Class', cardAttendance: 'Attendance', cardFeesPaid: 'Fees Paid', cardMidTerm: 'Mid Term Result',
     studentsPerClass: 'Students per class (active)', latestExam: 'Latest exam',
     appTitle: 'School Management System', loginSub: 'Attendance • Fees • Results • Teachers — all in one place.',
+    brandPt1: 'Attendance, fees and results — the whole school on one dashboard',
+    brandPt2: 'Admin, teacher and parent logins — everyone sees only their own part',
+    brandPt3: 'Urdu / English — switch anytime',
+    tryDemoBtn: '▶ Try Demo — one-click sign in',
+    dashAttTitle: 'Attendance', dashFeeTitle: 'Fee collection', dashFeeAlerts: 'Fee alerts', dashTodayTT: "Today's timetable",
     loginLine: 'School login — choose your role, then login.', iamRole: 'I am logging in as',
     adminRole: 'Admin', teacherRole: 'Teacher', parentRole: 'Parent',
     schoolNameLbl: 'School name (for register)', usernameLbl: 'Username', passwordLbl: 'Password',
@@ -82,6 +87,11 @@ const I18N = {
     cardClass: 'کلاس', cardAttendance: 'حاضری', cardFeesPaid: 'فیس ادا شدہ', cardMidTerm: 'مڈ ٹرم نتیجہ',
     studentsPerClass: 'ہر کلاس میں طلبہ (فعال)', latestExam: 'تازہ ترین امتحان',
     appTitle: 'سکول مینجمنٹ سسٹم', loginSub: 'حاضری • فیس • نتائج • اساتذہ — سب ایک جگہ۔',
+    brandPt1: 'حاضری، فیس اور نتائج — پورا سکول ایک ڈیش بورڈ پر',
+    brandPt2: 'ایڈمن، استاد اور والدین کے لاگ ان — ہر کسی کو صرف اپنا حصہ نظر آتا ہے',
+    brandPt3: 'اردو / انگریزی — کسی بھی وقت بدلیں',
+    tryDemoBtn: '▶ ڈیمو آزمائیں — ایک کلک سے سائن ان',
+    dashAttTitle: 'حاضری', dashFeeTitle: 'فیس وصولی', dashFeeAlerts: 'فیس الرٹس', dashTodayTT: 'آج کا ٹائم ٹیبل',
     loginLine: 'سکول لاگ ان — اپنا رول چنیں، پھر لاگ ان کریں۔', iamRole: 'میں لاگ ان کر رہا/رہی ہوں بطور',
     adminRole: 'ایڈمن', teacherRole: 'استاد', parentRole: 'والدین',
     schoolNameLbl: 'سکول کا نام (رجسٹر کے لیے)', usernameLbl: 'یوزر نیم', passwordLbl: 'پاس ورڈ',
@@ -104,6 +114,7 @@ const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 // are never touched.
 const PHRASE_UR = {
   'Save': 'محفوظ کریں', 'Save (server)': 'محفوظ کریں (سرور)', 'Cancel': 'منسوخ کریں', 'Search': 'تلاش کریں',
+  '← Previous': '← پچھلا', 'Next →': 'اگلا →',
   'Clear': 'صاف کریں', 'Close': 'بند کریں', 'Print': 'پرنٹ کریں', 'Print Result Card': 'رزلٹ کارڈ پرنٹ کریں',
   'Print Report Card': 'رپورٹ کارڈ پرنٹ کریں', 'Refresh': 'ریفریش کریں', 'Logout': 'لاگ آؤٹ', 'Login': 'لاگ ان',
   'Create Account': 'اکاؤنٹ بنائیں', 'Create Parent Account': 'والدین کا اکاؤنٹ بنائیں',
@@ -133,6 +144,9 @@ function translateDom(root) {
 }
 function applyStaticLang() {
   document.documentElement.lang = lang;
+  // Real RTL Urdu mode: the whole layout flips (sidebar to the right,
+  // tables align right). The old code deliberately kept LTR — removed.
+  document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr';
   document.querySelectorAll('.lang-toggle button').forEach(b => b.classList.toggle('active', b.dataset.lang === lang));
   document.querySelectorAll('[data-i18n]').forEach(el => { const k = el.dataset.i18n; if (I18N[lang][k]) el.textContent = t(k); });
 }
@@ -147,6 +161,25 @@ function setLang(l, save) {
 document.querySelectorAll('.lang-toggle button').forEach(b => b.onclick = () => setLang(b.dataset.lang));
 const CLASSES = ['Nursery','KG','1','2','3','4','5','6','7','8','9','10'];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// DD/MM/YYYY everywhere (never the US format 11/25/2026). Input values
+// stay ISO (YYYY-MM-DD); only DISPLAYED dates use this.
+const fmtD = (d) => { if (!d) return '—'; const m = String(d).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : String(d); };
+const fmtDT = (d) => { if (!d) return ''; const t = String(d).replace('T', ' '); const m = t.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] + ' ' + m[4] + ':' + m[5] : t.slice(0, 16); };
+const initials = (name) => String(name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+const avatar = (name, sm) => `<span class="avatar${sm ? ' sm' : ''}">${esc(initials(name))}</span>`;
+// Colour-coded status pill (Present green, Absent red, Late amber,
+// Leave blue, Paid green, Pending/Partial amber, Active green, Left grey).
+const statusPill = (st) => {
+  const k = String(st || '').toLowerCase();
+  const cls = { present: 'pill-present', absent: 'pill-absent', late: 'pill-late', leave: 'pill-leave', paid: 'pill-paid', pending: 'pill-pending', partial: 'pill-partial', active: 'pill-active', left: 'pill-left', notmarked: 'pill-notmarked', 'not marked': 'pill-notmarked' }[k] || 'pill-notmarked';
+  const label = { present: 'Present', absent: 'Absent', late: 'Late', leave: 'Leave', paid: 'Paid', pending: 'Pending', partial: 'Partial', active: 'Active', left: 'Left', notmarked: 'Not marked', 'not marked': 'Not marked' }[k] || String(st);
+  return `<span class="pill ${cls}">${esc(label)}</span>`;
+};
+// Notification message dedupe: auto messages repeat the student name
+// ("Fee pending — Noor Hussain" title + "Noor Hussain — 2026-11 fee
+// pending..." message showed the name twice). Strip a leading
+// "<student name> — " from the message for display only.
+const notifMsg = (n) => { const m = String(n.message || ''); const pfx = (n.student_name || '') + ' — '; return m.startsWith(pfx) ? m.slice(pfx.length) : m; };
 // Subjects taught in each class (same list as the server's subjectsForClass).
 function subjectsForClass(cls) {
   if (cls === 'Nursery' || cls === 'KG') return ['English', 'Urdu', 'Maths', 'Nazra Quran', 'Drawing', 'Rhymes'];
@@ -177,11 +210,11 @@ function timetableGridHTML(rows, opts = {}) {
   const timeOf = (p) => { const t = times[p - 1]; return t ? (t.start + '–' + t.end) : ''; };
   const cell = (day, period) => {
     const r = (rows || []).find(x => x.day === day && Number(x.period) === period);
-    const click = clickable ? ` data-day="${day}" data-period="${period}" class="tt-clickable" title="Click karein — is period ko edit karein" onclick="openTtCellEdit('${day}',${period})"` : '';
+    const click = clickable ? ` data-day="${day}" data-period="${period}" class="tt-clickable" title="Click to edit this period" onclick="openTtCellEdit('${day}',${period})"` : '';
     if (!r) return `<td class="tt-free"${clickable ? click : ''}>—<br><small>Free</small></td>`;
-    if (r.onLeave) return `<td class="tt-leave"${click}><b>Free — chhuti</b><br><small>${esc(r.original_teacher_name || '')} chhuti par (${esc(r.leaveStatus || 'Leave')})</small><br><small>Substitute chunein — click karein</small><br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
+    if (r.onLeave) return `<td class="tt-leave"${click}><b>Free — on leave</b><br><small>${esc(r.original_teacher_name || '')} on leave (${esc(r.leaveStatus || 'Leave')})</small><br><small>Choose a substitute — click here</small><br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
     if (r.substitute) return `<td class="tt-sub"${click}><b>${esc(r.subject)}</b>${showTeacher && r.teacher_name ? `<br><small>${esc(r.teacher_name)} (substitute)</small>` : ''}${showClass ? `<br><small>Class ${esc(r.class_name)}</small>` : ''}<br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
-    if (r.subject === 'Free' || !r.teacher_id) return `<td class="tt-free"${click}>—<br><small>Free</small><br><small>Click karein — teacher lagayein</small><br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
+    if (r.subject === 'Free' || !r.teacher_id) return `<td class="tt-free"${click}>—<br><small>Free</small><br><small>Click here — assign a teacher</small><br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
     return `<td class="tt-cell"${click}><b>${esc(r.subject)}</b>${showClass ? `<br><small>Class ${esc(r.class_name)}</small>` : ''}${showTeacher && r.teacher_name ? `<br><small>${esc(r.teacher_name)}</small>` : ''}<br><small>${esc(r.start_time || '')}${r.end_time ? '–' + esc(r.end_time) : ''}</small></td>`;
   };
   const periodRow = (p) => `<tr><th class="tt-period">Period ${p}<br><small>${timeOf(p)}</small></th>${TT_DAYS.map(d => cell(d, p)).join('')}</tr>`;
@@ -193,14 +226,14 @@ function timetableGridHTML(rows, opts = {}) {
   }
   return `<div class="tt-wrap"><table class="tt-table"><thead><tr><th class="tt-period">Period</th>${TT_DAYS.map(d => `<th>${TT_DAY_SHORT[d]}<br><small>${d}</small></th>`).join('')}</tr></thead><tbody>
   ${body}
-  </tbody></table></div><p style="font-size:13px;color:var(--muted)">Periods 1–${periods}, Monday to Saturday. Khaali khana matlab us period mein koi class nahi (Free).${clickable ? ' <b>Kisi bhi box par click karein — subject, teacher aur time edit ho jayega.</b>' : ''}</p>`;
+  </tbody></table></div><p style="font-size:13px;color:var(--muted)">Periods 1–${periods}, Monday to Saturday. An empty box means no class in that period (Free).${clickable ? ' <b>Click any box to edit its subject, teacher and time.</b>' : ''}</p>`;
 }
 
 // ---- Login / role picker ----
 const DEMO_HELP = {
-  admin: '<b>Demo login (Admin):</b><br>Username: <code>admin</code><br>Password: <code>admin123</code><br>Full access — students, fees, results, teachers, backup.',
-  teacher: '<b>Demo login (Teacher):</b><br>Username: <code>ahmed</code> (ya fatima, asif, ayesha, bilal, sana, usman, maryam, hassan, hira, omar, zainab, danish, amna)<br>Password: <code>teacher123</code><br>Teacher sirf apni classes/subjects dekh sakta hai — fees aur salaries nahi.',
-  parent: '<b>Demo login (Parent):</b><br>Username: <code>parent1</code> — bacha Sara Qureshi, Nursery<br>Username: <code>parent2</code> — Noor Ali, Class 1 &nbsp;|&nbsp; <code>parent3</code> — Amna Ahmed, Class 5<br>Username: <code>parent4</code> — Laiba Butt, Class 8 &nbsp;|&nbsp; <code>parent5</code> — Noor Hussain, Class 10<br>Password (sab ke liye): <code>parent123</code><br>Parent sirf apna bacha dekh sakta hai. Naye student ka parent login admin ke student add karte hi khud ban jata hai — ya phone + roll no + class se khud bhi bana sakte hain.',
+  admin: '<b>Demo login (Admin):</b><br>Full access — students, fees, results, teachers, backup. Click “Try Demo” below to sign in instantly.',
+  teacher: '<b>Demo login (Teacher):</b><br>Username: <code>ahmed</code> (also fatima, asif, ayesha, bilal, sana, usman, maryam, hassan, hira, omar, zainab, danish, amna)<br>Teachers see only their own classes/subjects — no fees or salaries.',
+  parent: '<b>Demo login (Parent):</b><br>Username: <code>parent1</code> — child Sara Qureshi, Nursery<br>Username: <code>parent2</code> — Noor Ali, Class 1 &nbsp;|&nbsp; <code>parent3</code> — Amna Ahmed, Class 5<br>Username: <code>parent4</code> — Laiba Butt, Class 8 &nbsp;|&nbsp; <code>parent5</code> — Noor Hussain, Class 10<br>Parents see only their own child. A new student’s parent login is created automatically when the admin adds the student — or register with phone + roll no + class.',
 };
 function setRole(role) {
   loginRole = role;
@@ -215,6 +248,11 @@ function setRole(role) {
   if (role === 'parent') { $('#username').value = 'parent1'; $('#password').value = 'parent123'; }
 }
 document.querySelectorAll('.role-btn').forEach(b => b.onclick = () => setRole(b.dataset.role));
+// One-click demo sign-in: fills the selected role's demo login (setRole
+// already prefilled the fields) and signs in — no password is printed
+// anywhere on the login screen.
+const tryDemoBtn = $('#tryDemoBtn');
+if (tryDemoBtn) tryDemoBtn.onclick = () => { setRole(loginRole); $('#loginBtn').click(); };
 setRole('admin');
 
 async function checkLogin() {
@@ -235,6 +273,7 @@ async function checkLogin() {
     tab = 'dashboard';
     studentsCache = []; teachersCache = []; myClasses = [];
     stuFilter = { class: '', search: '', mode: 'name', roll: '' };
+    stuPage = 1;
     window._myChildIds = [];
     const _v = $('#view'); if (_v) _v.innerHTML = '<div class="card"><p>Loading…</p></div>';
     const _dc = $('#dashCards'); if (_dc) _dc.innerHTML = '';
@@ -257,7 +296,15 @@ async function checkLogin() {
   }
 }
 $('#loginBtn').onclick = async () => {
-  try { await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('#username').value, password: $('#password').value }) }); $('#loginMsg').textContent = ''; applyStaticLang();
+  try { await api('/api/login', { method: 'POST', body: JSON.stringify({ username: $('#username').value, password: $('#password').value }) }); $('#loginMsg').textContent = ''; // Dashboard date defaults to TODAY (was hardcoded 2026-11-25 in the HTML).
+(function setDefaultDates() {
+  const iso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const now = new Date();
+  const ti = $('#todayInput'), mi = $('#monthInput');
+  if (ti && !ti.value) ti.value = iso(now);
+  if (mi && !mi.value) mi.value = iso(now).slice(0, 7);
+})();
+applyStaticLang();
 checkLogin(); }
   catch (e) { $('#loginMsg').textContent = e.message; }
 };
@@ -295,34 +342,45 @@ async function refreshDashboard() {
 $('#refreshBtn').onclick = () => refreshDashboard();
 $('#todayInput').onchange = () => refreshDashboard();
 $('#monthInput').onchange = () => refreshDashboard();
+// Sidebar icons per tab (emoji, matching the existing 🔔/🏫 style).
+const TAB_ICONS = { dashboard: '📊', students: '👥', attendance: '✅', staffAttendance: '🧑‍🏫', fees: '💰', results: '📝', teachers: '👨‍🏫', timetable: '🗓️', leaving: '🚪', notifications: '🔔', backup: '💾' };
+// Sidebar groups: admin Main / Manage / System, teacher Main / My,
+// parent Main / More — only groups that have tabs are shown.
+const TAB_GROUPS = {
+  dashboard: ['Main', 'Main', 'Main'], students: ['Main', null, 'Main'],
+  attendance: ['Main', 'Main', null], staffAttendance: ['Main', 'Main', null],
+  fees: ['Main', null, null], results: ['Main', null, null],
+  teachers: ['Manage', 'My', null], timetable: ['Manage', 'My', 'More'],
+  leaving: ['Manage', null, null], notifications: ['System', null, 'More'],
+  backup: ['System', null, null],
+};
+const GROUP_INDEX = { admin: 0, teacher: 1, parent: 2 };
 function renderTabs() {
   const tabs = tabsFor();
-  $('#tabs').innerHTML = tabs.map(([k, l]) => `<button data-t="${k}" class="${k===tab?'active':''}">${esc(t(l))}</button>`).join('');
-  document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => { tab = b.dataset.t; renderTabs(); loadTab(tab); });
-  // Fixed bottom nav (mobile): same tabs, so every section is one tap away on phone.
-  const nav = $('#bottomNav');
+  const gi = GROUP_INDEX[me && me.role] ?? 0;
+  const seen = new Set();
+  const html = tabs.map(([k, l]) => {
+    const g = (TAB_GROUPS[k] || [])[gi];
+    const head = g && !seen.has(g) ? (seen.add(g), `<div class="side-group">${esc(g)}</div>`) : '';
+    return head + `<button type="button" data-t="${k}" class="side-link ${k === tab ? 'active' : ''}"><span class="ico">${TAB_ICONS[k] || '•'}</span><span>${esc(t(l))}</span></button>`;
+  }).join('');
+  const nav = $('#sideNav');
   if (nav) {
-    nav.innerHTML = tabs.map(([k, l]) => `<button data-t="${k}" class="${k===tab?'active':''}">${esc(t(l))}</button>`).join('');
-    nav.querySelectorAll('button').forEach(b => b.onclick = () => { tab = b.dataset.t; renderTabs(); loadTab(tab); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+    nav.innerHTML = html;
+    nav.querySelectorAll('.side-link').forEach(b => b.onclick = () => { tab = b.dataset.t; renderTabs(); loadTab(tab); closeSidebar(); });
   }
 }
-function loadTab(t) { ({ dashboard: loadDashboard, students: loadStudents, attendance: loadAttendance, staffAttendance: loadStaffAttendance, fees: loadFees, results: loadResults, teachers: loadTeachers, timetable: loadTimetable, leaving: loadLeaving, notifications: loadNotifications, backup: loadBackup })[t](); }
-
-// ---- Notifications bell (header) + parent notifications ----
-// The bell shows the unread count for the logged-in parent (or admin).
-// Teachers have no parent notifications, so the bell stays hidden for them.
-async function updateNotifBadge() {
-  const bell = $('#notifBell'), count = $('#notifCount');
-  if (!bell || !count) return;
-  if (!me || !me.loggedIn || me.role === 'teacher') { bell.classList.add('hidden'); return; }
-  bell.classList.remove('hidden');
-  try {
-    const d = await api('/api/notifications');
-    const n = d.unreadCount || 0;
-    count.textContent = n > 0 ? String(n) : '';
-    count.classList.toggle('hidden', n === 0);
-  } catch (e) { count.textContent = ''; count.classList.add('hidden'); }
+function closeSidebar() { const sb = $('#sidebar'); if (sb) sb.classList.remove('open'); }
+const menuBtn = $('#menuBtn');
+if (menuBtn) menuBtn.onclick = () => { const sb = $('#sidebar'); if (sb) sb.classList.toggle('open'); };
+function loadTab(t) {
+  // One section at a time: the dashboard hero + stat cards only show on
+  // the Dashboard tab — other sections no longer sit below the dashboard.
+  const av = $('#appView');
+  if (av) av.classList.toggle('show-dashboard', t === 'dashboard');
+  ({ dashboard: loadDashboard, students: loadStudents, attendance: loadAttendance, staffAttendance: loadStaffAttendance, fees: loadFees, results: loadResults, teachers: loadTeachers, timetable: loadTimetable, leaving: loadLeaving, notifications: loadNotifications, backup: loadBackup })[t]();
 }
+
 window.markNotifRead = async (id) => {
   try { await api('/api/notifications/' + id + '/read', { method: 'POST' }); } catch (e) { alert(e.message); return; }
   updateNotifBadge(); loadNotifications();
@@ -331,14 +389,14 @@ async function loadNotifications() {
   const d = await api('/api/notifications');
   const rows = d.notifications || [];
   const typeIcon = (ty) => ty === 'absence' ? '🔴' : ty === 'late' ? '⏰' : ty === 'fee' ? '💰' : ty === 'result' ? '📝' : '✉️';
-  const when = (n) => esc((n.created_at || '').slice(0, 16).replace('T', ' '));
+  const when = (n) => `<span class="nowrap-date">${fmtDT(n.created_at)}</span>`;
   if (me.role === 'parent') {
     $('#view').innerHTML = `<div class="card"><h3>🔔 ${esc(t('notifTitle'))}</h3>
     <p>${rows.length ? rows.length + ' notification(s) — ' + (d.unreadCount || 0) + ' ' + esc(t('notifUnread')) + '.' : esc(t('notifEmpty'))}</p>
     ${d.unreadCount ? `<button id="notifReadAll">${esc(t('markAllRead'))}</button>` : ''}
     <div class="notif-list">${rows.map(n => `<div class="notif-item ${n.is_read ? '' : 'unread'}">
       <div class="notif-ico">${typeIcon(n.type)}</div>
-      <div class="notif-body"><b>${esc(n.title)}</b><p>${esc(n.message)}</p><small>${when(n)} • ${esc(n.type)}</small></div>
+      <div class="notif-body"><b>${esc(n.title)}</b><p>${esc(notifMsg(n))}</p><small>${when(n)} • ${esc(n.type)}</small></div>
       ${n.is_read ? `<span class="badge">${esc(t('notifRead'))}</span>` : `<button class="secondary" onclick="markNotifRead(${n.id})">${esc(t('markAsRead'))}</button>`}
     </div>`).join('') || `<p>${esc(t('notifEmpty'))}</p>`}</div></div>`;
     const ra = $('#notifReadAll');
@@ -348,18 +406,18 @@ async function loadNotifications() {
   }
   // Admin: send a manual notification to one parent + full log.
   $('#view').innerHTML = `<div class="card"><h3>🔔 ${esc(t('notifTitle'))} — Admin</h3>
-  <p>${esc(t('notifSend'))} — ${esc(t('notifStudent'))} chunein, ${esc(t('notifMessage'))} likhein, bhej dein. Notification sirf us bachay ke parent ki login mein dikhega — kisi aur parent ko nahi.</p>
+  <p>${esc(t('notifSend'))} — choose a student, write a message and send it. The notification will only appear in that child’s parent login — no other parent will see it.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
-    <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">${esc(t('notifStudent'))} (naam se search karein)</label><input id="nmSearch" placeholder="e.g. Sara, Noor Ali"></div>
+    <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">${esc(t('notifStudent'))} (search by name)</label><input id="nmSearch" placeholder="e.g. Sara, Noor Ali"></div>
     <button id="nmGo" class="secondary">${esc(t('searchBtn'))}</button>
   </div>
   <div><label style="margin:0 0 4px">${esc(t('notifStudent'))}</label><select id="nmStudent"></select></div>
   <div><label style="margin:0 0 4px">Title (optional)</label><input id="nmTitle" placeholder="Message from school"></div>
-  <div><label style="margin:0 0 4px">${esc(t('notifMessage'))}</label><textarea id="nmMsg" rows="3" placeholder="e.g. Kal parent-teacher meeting hai — subah 9 baje school tashreef layein."></textarea></div>
+  <div><label style="margin:0 0 4px">${esc(t('notifMessage'))}</label><textarea id="nmMsg" rows="3" placeholder="e.g. There is a parent-teacher meeting tomorrow at 9 AM — please attend."></textarea></div>
   <div style="display:flex;gap:8px;margin-top:10px"><button id="nmSend">${esc(t('notifSend'))}</button><span id="nmMsg2" style="font-size:13px;align-self:center"></span></div></div>
   <div class="card" style="margin-top:14px"><h3>${esc(t('notifLog'))} (${rows.length})</h3>
   <div style="overflow-x:auto"><table><tr><th>${esc(t('notifStudent'))}</th><th>Class</th><th>Parent</th><th>Type</th><th>Message</th><th>Date</th><th>Status</th></tr>
-  ${rows.map(n => `<tr><td>${esc(n.student_name || '')}</td><td>${esc(n.class_name || '')}</td><td>${esc(n.parent_username || '—')}</td><td>${esc(n.type)}</td><td><b>${esc(n.title)}</b><br><small>${esc(n.message)}</small></td><td>${when(n)}</td><td>${n.is_read ? '<span class="badge">Read</span>' : '<span class="badge pending">Unread</span>'}</td></tr>`).join('') || '<tr><td colspan="7">No notifications yet.</td></tr>'}</table></div></div>`;
+  ${rows.map(n => `<tr><td>${esc(n.student_name || '')}</td><td>${esc(n.class_name || '')}</td><td>${esc(n.parent_name || n.parent_username || '—')}</td><td>${esc(n.type)}</td><td><b>${esc(n.title)}</b><br><small>${esc(notifMsg(n))}</small></td><td>${when(n)}</td><td>${n.is_read ? '<span class="badge">Read</span>' : '<span class="badge pending">Unread</span>'}</td></tr>`).join('') || '<tr><td colspan="7">No notifications yet.</td></tr>'}</table></div></div>`;
   const fillStudents = async () => {
     const q = ($('#nmSearch').value || '').trim();
     const list = await api('/api/students?' + new URLSearchParams({ search: q }));
@@ -373,7 +431,7 @@ async function loadNotifications() {
       const msg = ($('#nmMsg').value || '').trim();
       if (!msg) { alert('Please write a message first.'); return; }
       const r = await api('/api/notifications', { method: 'POST', body: JSON.stringify({ student_id: +$('#nmStudent').value, title: $('#nmTitle').value.trim(), message: msg }) });
-      $('#nmMsg2').textContent = 'Notification bhej di gayi — ' + r.student + ' ke parent ko dikhegi.';
+      $('#nmMsg2').textContent = 'Notification sent — it will appear in ' + r.student + '’s parent login.';
       $('#nmMsg').value = ''; $('#nmTitle').value = '';
       updateNotifBadge(); loadNotifications();
     } catch (e) { const m = $('#nmMsg2'); if (m) m.textContent = e.message; else alert(e.message); }
@@ -382,6 +440,8 @@ async function loadNotifications() {
 }
 
 async function loadDashboard() {
+  const av = $('#appView');
+  if (av) av.classList.toggle('show-dashboard', tab === 'dashboard');
   const d = await api(`/api/dashboard?today=${$('#todayInput').value}&month=${$('#monthInput').value}`);
   if (d.role === 'teacher') {
     myClasses = d.myClasses || [];
@@ -391,7 +451,7 @@ async function loadDashboard() {
     ].map(([v, l]) => `<div class="card"><b>${v}</b><span>${l}</span></div>`).join('');
     $('#view').innerHTML = `<div class="card"><h3>Assalam-o-Alaikum, ${esc(d.teacherName)} — Subject-wise student progress (Mid Term 2026)</h3>
     ${d.progress.map(p => `<div class="progress-row"><span>Class ${esc(p.class_name)} ${esc(p.subject)}</span><div class="bar"><i style="width:${p.avg}%"></i></div><b>${p.avg}%</b></div>`).join('') || '<p>No assignments yet.</p>'}
-    <p>Attendance sirf apni classes ki mark karein — My Attendance tab se. Fees aur salaries teacher ko nazar nahi aati.</p></div>`;
+    <p>Mark attendance only for your own classes — from the My Attendance tab. Fees and salaries are not visible to teachers.</p></div>`;
     translateDom($('#view'));
     return;
   }
@@ -410,8 +470,8 @@ async function loadDashboard() {
     $('#view').innerHTML = `<div class="card" id="parentNotifCard"><h3>🔔 ${esc(t('notifTitle'))} ${d.unreadCount ? `<span class="notif-badge">${d.unreadCount}</span>` : ''}</h3><div id="parentNotifPreview"><p>Loading notifications…</p></div>
     <button onclick="tab='notifications';renderTabs();loadTab('notifications')">${esc(t('notifTitle'))}</button></div>
     <div class="card"><h3>${esc(c.name)} — poori profile</h3><p>Father: ${esc(c.father_name)} | Class ${esc(c.class_name)}-${esc(c.section)} | Roll ${esc(c.roll_no)}</p>
-    <p>Attendance: ${d.attPresent} / ${d.attTotal} days present (${d.attPct}%)${d.attLate ? ' — ' + d.attLate + ' late (late bhi present mein shamil hai)' : ''}. Fees: Rs ${d.feesPaid.toLocaleString()} paid of Rs ${d.feesTotal.toLocaleString()}.</p>
-    ${d.children && d.children.length > 1 ? `<p>Aap ke ${d.children.length} bachay hain (${d.children.map(x => esc(x.name) + ' — Class ' + esc(x.class_name)).join(', ')}) — My Child tab mein har bachay ki profile dekhein.</p>` : ''}
+    <p>Attendance: ${d.attPresent} / ${d.attTotal} days present (${d.attPct}%)${d.attLate ? ' — ' + d.attLate + ' late (late also counts as present)' : ''}. Fees: Rs ${d.feesPaid.toLocaleString()} paid of Rs ${d.feesTotal.toLocaleString()}.</p>
+    ${d.children && d.children.length > 1 ? `<p>You have ${d.children.length} children (${d.children.map(x => esc(x.name) + ' — Class ' + esc(x.class_name)).join(', ')}) — see each child’s profile in the My Child tab.</p>` : ''}
     <button onclick="tab='students';renderTabs();loadTab('students')">View Full Profile</button></div>`;
     // Latest unread notifications on the parent dashboard (own child only).
     try {
@@ -419,23 +479,63 @@ async function loadDashboard() {
       const un = (nd.notifications || []).filter(n => !n.is_read).slice(0, 3);
       const box = $('#parentNotifPreview');
       if (box) box.innerHTML = un.length
-        ? un.map(n => `<p style="margin:6px 0"><b>${esc(n.title)}</b><br><small>${esc(n.message)}</small><br><small>${esc((n.created_at || '').slice(0, 16).replace('T', ' '))}</small></p>`).join('')
+        ? un.map(n => `<p style="margin:6px 0"><b>${esc(n.title)}</b><br><small>${esc(notifMsg(n))}</small><br><small>${fmtDT(n.created_at)}</small></p>`).join('')
         : `<p>${esc(t('notifEmpty'))}</p>`;
     } catch (e) { const box = $('#parentNotifPreview'); if (box) box.innerHTML = ''; }
     translateDom($('#view'));
     return;
   }
   $('#dashCards').innerHTML = [
-    [d.total, t('cardActiveStudents')], [d.present, t('cardPresentToday') + ' (' + d.today + ')'], [d.late || 0, t('cardLateToday')], [d.teachers, t('cardTeachers')],
+    [d.total, t('cardActiveStudents')], [d.present, t('cardPresentToday') + ' (' + fmtD(d.today) + ')'], [d.late || 0, t('cardLateToday')], [d.teachers, t('cardTeachers')],
     ['Rs ' + d.feesCollected.toLocaleString(), t('cardFeesCollected') + ' (' + d.month + ')'],
     ['Rs ' + d.feesPending.toLocaleString(), t('cardFeesPending')], [d.left, t('cardLeftSchool')], [d.promoted, t('cardPromoted')], [d.staffPresent, t('cardStaffPresent')],
   ].map(([v, l]) => `<div class="card"><b>${v}</b><span>${l}</span></div>`).join('');
-  $('#view').innerHTML = `<div class="card"><h3>${esc(t('studentsPerClass'))}</h3>${d.byClass.map(c => `<div class="progress-row"><span>Class ${esc(c.class_name)}</span><div class="bar"><i style="width:${Math.min(100, c.c / 25 * 100)}%"></i></div><b>${c.c}</b></div>`).join('')}<p>Total students in system: ${d.totalAll} (249 seeded). Attendance today: ${d.attendance.map(a => a.status + ' ' + a.c).join(', ') || 'not marked yet'}.</p></div>`;
+  // Attendance breakdown for the selected date — one consistent
+  // definition: Present + Late + Absent + Leave + Not marked = Active.
+  const attParts = [
+    ['Present', d.presentRaw ?? 0, 'pill-present'], ['Late', d.late || 0, 'pill-late'],
+    ['Absent', d.absentCount ?? 0, 'pill-absent'], ['Leave', d.leaveCount ?? 0, 'pill-leave'],
+    ['Not marked', d.notMarked ?? 0, 'pill-notmarked'],
+  ];
+  const attTotal = d.total || 1;
+  const feePct = d.feesTotal ? Math.round(d.feesCollected / d.feesTotal * 100) : 0;
+  const circ = 2 * Math.PI * 46;
+  const fa = d.feeAlerts || { pendingCount: 0, pendingAmount: 0, top: [] };
+  $('#view').innerHTML = `<div class="card"><h3>${esc(t('studentsPerClass'))}</h3>${d.byClass.map(c => `<div class="progress-row"><span>Class ${esc(c.class_name)}</span><div class="bar"><i style="width:${Math.min(100, c.c / 25 * 100)}%"></i></div><b>${c.c}</b></div>`).join('')}<p>Total students in system: ${d.totalAll}. Attendance on <span class="nowrap-date">${fmtD(d.today)}</span>: Present ${d.presentRaw ?? 0}, Late ${d.late || 0}, Absent ${d.absentCount ?? 0}, Leave ${d.leaveCount ?? 0}, Not marked ${d.notMarked ?? 0} — total ${d.total} = active students.</p></div>
+  <div class="dash-grid">
+    <div class="card"><h3>${esc(t('dashAttTitle'))} — <span class="nowrap-date">${fmtD(d.today)}</span></h3>${attParts.map(([label, n, cls]) => `<div class="progress-row"><span>${statusPill(label)}</span><div class="bar"><i style="width:${Math.min(100, n / attTotal * 100)}%"></i></div><b>${n}</b></div>`).join('')}<p style="font-size:13px;color:var(--muted)">Present Today = Present + Late (${d.present}). Late counts as present.</p></div>
+    <div class="card"><h3>${esc(t('dashFeeTitle'))} — ${esc(d.month)}</h3><div class="donut-wrap"><svg width="110" height="110" viewBox="0 0 110 110" role="img" aria-label="Fee collection ${feePct}%"><circle cx="55" cy="55" r="46" fill="none" stroke="#ece3c8" stroke-width="13"/><circle cx="55" cy="55" r="46" fill="none" stroke="#15803d" stroke-width="13" stroke-linecap="round" stroke-dasharray="${(feePct / 100 * circ).toFixed(1)} ${circ.toFixed(1)}" transform="rotate(-90 55 55)"/><text x="55" y="61" text-anchor="middle" font-size="19" font-weight="800" fill="#14532d">${feePct}%</text></svg><div class="donut-legend"><b>Rs ${d.feesCollected.toLocaleString()}</b> collected<br>of Rs ${d.feesTotal.toLocaleString()} target<br><span style="color:var(--muted)">${fa.pendingCount} challan(s) pending</span></div></div></div>
+    <div class="card"><h3>⚠️ ${esc(t('dashFeeAlerts'))} — ${esc(d.month)}</h3>${fa.top.length ? fa.top.map(x => `<div class="alert-row"><span>${avatar(x.name, true)}${esc(x.name)} — Class ${esc(x.class_name)}</span><b>Rs ${x.pending.toLocaleString()} pending</b></div>`).join('') : '<p>All challans paid — no pending fees this month.</p>'}<p style="font-size:13px;color:var(--muted)">Total pending: Rs ${fa.pendingAmount.toLocaleString()} across ${fa.pendingCount} challan(s).</p></div>
+    <div class="card"><h3>🗓️ ${esc(t('dashTodayTT'))} — <span class="nowrap-date">${fmtD(d.today)}</span></h3><div id="todayTT"><p>Loading…</p></div></div>
+  </div>`;
   translateDom($('#view'));
+  loadTodayTimetable(d.today);
+}
+
+// ---- Today's Timetable panel (admin dashboard) ----
+// The selected date's weekday, every class x periods 1..N, subject in
+// each cell. Sunday has no classes.
+async function loadTodayTimetable(today) {
+  const box = $('#todayTT'); if (!box) return;
+  try {
+    const dayIdx = new Date(today + 'T00:00:00').getDay(); // 0 Sun .. 6 Sat
+    if (dayIdx === 0) { box.innerHTML = '<p>Sunday — no classes today.</p>'; return; }
+    const day = TT_DAYS[dayIdx - 1];
+    const [rows, settings] = await Promise.all([api('/api/timetable?date=' + today), api('/api/timetable/settings')]);
+    const ppd = settings.periodsPerDay || 6;
+    const cell = (cls, p) => {
+      const r = rows.find(x => x.class_name === cls && x.day === day && Number(x.period) === p);
+      if (!r || r.subject === 'Free' || !r.teacher_id) return r && r.onLeave ? '<td class="tt-leave">Free — on leave</td>' : '<td class="tt-free">Free</td>';
+      return `<td class="tt-cell"><b>${esc(r.subject)}</b><br><small>${esc(r.teacher_name || '')}</small></td>`;
+    };
+    box.innerHTML = `<div class="tt-wrap"><table class="tt-table tt-today"><thead><tr><th>Class</th>${Array.from({ length: ppd }, (_, i) => `<th>P${i + 1}</th>`).join('')}</tr></thead><tbody>${CLASSES.map(cls => `<tr><th class="tt-period">${esc(cls)}</th>${Array.from({ length: ppd }, (_, i) => cell(cls, i + 1)).join('')}</tr>`).join('')}</tbody></table></div><p style="font-size:13px;color:var(--muted)">${esc(day)} — Periods 1–${ppd}. The full timetable is in the Timetable tab.</p>`;
+  } catch (e) { box.innerHTML = '<p>Could not load today’s timetable.</p>'; }
 }
 
 // ---- Students ----
 let stuFilter = { class: '', search: '', mode: 'name', roll: '' };
+let stuPage = 1;
+const STU_PAGE_SIZE = 25;
 async function loadStudents() {
   if (stuFilter.mode === 'classroll' && !stuFilter.class) stuFilter.class = '1'; // Class + Roll search needs a class — default Class 1
   // Never paint a stale list while the new one loads: blank the view
@@ -452,49 +552,69 @@ async function loadStudents() {
   if (me.role === 'parent' && window._myChildIds && window._myChildIds.length) {
     studentsCache = studentsCache.filter(s => window._myChildIds.includes(s.id));
   }
+  renderStudents();
+}
+// Paginated render (25 per page): the old code rendered all 249 rows at
+// once, which made the page very long. The pager re-renders from the
+// cache — no refetch.
+function renderStudents() {
   const isAdmin = me.role === 'admin';
   const mode = stuFilter.mode || 'name';
-  const searchPh = mode === 'bform' ? 'B-Form No. likhein — e.g. 35202-1234567-1' : mode === 'classroll' ? 'Roll No. likhein — e.g. 01' : 'Naam likhein — e.g. Sara, Noor Ali';
+  const searchPh = mode === 'bform' ? 'Type the B-Form No. — e.g. 35202-1234567-1' : mode === 'classroll' ? 'Type the Roll No. — e.g. 01' : 'Type a name — e.g. Sara, Noor Ali';
+  const totalPages = Math.max(1, Math.ceil(studentsCache.length / STU_PAGE_SIZE));
+  if (stuPage > totalPages) stuPage = totalPages;
+  if (stuPage < 1) stuPage = 1;
+  const pageRows = studentsCache.slice((stuPage - 1) * STU_PAGE_SIZE, stuPage * STU_PAGE_SIZE);
+  const from = studentsCache.length ? (stuPage - 1) * STU_PAGE_SIZE + 1 : 0;
+  const to = Math.min(studentsCache.length, stuPage * STU_PAGE_SIZE);
   $('#view').innerHTML = `<div class="card">
     <h3 style="margin-top:0">Search Student</h3>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
     <div><label style="margin:0 0 4px">Search by</label><select id="fMode" style="max-width:190px">
-      <option value="name" ${mode === 'name' ? 'selected' : ''}>Naam se (Name)</option>
-      <option value="bform" ${mode === 'bform' ? 'selected' : ''}>B-Form No. se</option>
-      <option value="classroll" ${mode === 'classroll' ? 'selected' : ''}>Class + Roll No. se</option>
+      <option value="name" ${mode === 'name' ? 'selected' : ''}>Name</option>
+      <option value="bform" ${mode === 'bform' ? 'selected' : ''}>B-Form No.</option>
+      <option value="classroll" ${mode === 'classroll' ? 'selected' : ''}>Class + Roll No.</option>
     </select></div>
     <div><label style="margin:0 0 4px">${mode === 'classroll' ? 'Class *' : 'Class (optional)'}</label><select id="fClass" style="max-width:160px">${mode === 'classroll' ? '' : '<option value="">All classes</option>'}${CLASSES.map(c => `<option ${c===stuFilter.class?'selected':''}>${c}</option>`).join('')}</select></div>
     ${mode === 'classroll'
       ? `<div><label style="margin:0 0 4px">Roll No. *</label><input id="fRoll" placeholder="e.g. 01" value="${esc(stuFilter.roll)}" style="max-width:120px"></div>`
       : `<div style="flex:1;min-width:200px"><label style="margin:0 0 4px">${mode === 'bform' ? 'B-Form No.' : 'Search'}</label><input id="fSearch" placeholder="${searchPh}" value="${esc(stuFilter.search)}"></div>`}
     <button id="fGo">Search</button><button id="fClear" class="secondary">Clear</button>${isAdmin ? '<button id="addStu">+ Add Student</button><button id="expStu" class="secondary">Export Students CSV</button>' : ''}</div>
-    <p>${studentsCache.length === 0 ? 'Koi student nahi mila — search ya class dobara check karein.' : studentsCache.length + ' student(s) found — Profile button se poori profile kholein.'}</p>
+    <p>${studentsCache.length === 0 ? 'No student found — please check the search or class.' : studentsCache.length + ' student(s) found — showing ' + from + '–' + to + '. Open Profile for the full profile.'}</p>
     <div style="overflow-x:auto"><table><tr><th>Roll</th><th>Name</th><th>Father</th><th>Class</th><th>B-Form No</th><th>Phone</th><th>Monthly Fee</th><th>Status</th><th></th></tr>
-    ${studentsCache.map(s => `<tr><td>${esc(s.roll_no)}</td><td>${esc(s.name)}</td><td>${esc(s.father_name)}</td><td>${esc(s.class_name)}-${esc(s.section)}</td><td>${esc(s.b_form_no || '—')}</td><td>${esc(s.phone)}</td><td>Rs ${s.monthly_fee}</td><td><span class="badge ${s.status==='left'?'left':''}">${s.status}</span></td><td><button class="secondary" onclick="viewStudent(${s.id})">Profile</button>${isAdmin ? ` <button class="danger" onclick="deleteStudent(${s.id})">Delete</button>` : ''}</td></tr>`).join('')}</table></div></div>`;
+    ${pageRows.map(s => `<tr><td>${esc(s.roll_no)}</td><td>${avatar(s.name)}${esc(s.name)}</td><td>${esc(s.father_name)}</td><td>${esc(s.class_name)}-${esc(s.section)}</td><td>${esc(s.b_form_no || '—')}</td><td>${esc(s.phone)}</td><td>Rs ${s.monthly_fee}</td><td>${statusPill(s.status)}</td><td><button class="secondary" onclick="viewStudent(${s.id})">Profile</button>${isAdmin ? ` <button class="secondary" onclick="editStudent(${s.id})">Edit</button>` : ''}</td></tr>`).join('')}</table></div>
+    ${studentsCache.length > STU_PAGE_SIZE ? `<div class="pager"><button id="stuPrev" class="secondary" ${stuPage <= 1 ? 'disabled' : ''}>← Previous</button><span>Page ${stuPage} of ${totalPages}</span><button id="stuNext" class="secondary" ${stuPage >= totalPages ? 'disabled' : ''}>Next →</button></div>` : ''}</div>`;
   const doSearch = () => {
     stuFilter.mode = $('#fMode').value;
     stuFilter.class = $('#fClass').value;
     if (stuFilter.mode === 'classroll') {
       stuFilter.roll = ($('#fRoll').value || '').trim();
       stuFilter.search = '';
-      if (!stuFilter.roll) { alert('Class + Roll No. search ke liye Roll No. likhna zaroori hai.'); return; }
+      if (!stuFilter.roll) { alert('A Roll No. is required for Class + Roll No. search.'); return; }
     } else {
       stuFilter.search = ($('#fSearch').value || '').trim();
       stuFilter.roll = '';
     }
+    stuPage = 1;
     loadStudents();
   };
   $('#fGo').onclick = doSearch;
-  $('#fMode').onchange = () => { stuFilter.mode = $('#fMode').value; stuFilter.search = ''; stuFilter.roll = ''; loadStudents(); };
-  $('#fClear').onclick = () => { stuFilter = { class: '', search: '', mode: 'name', roll: '' }; loadStudents(); };
+  $('#fMode').onchange = () => { stuFilter.mode = $('#fMode').value; stuFilter.search = ''; stuFilter.roll = ''; stuPage = 1; loadStudents(); };
+  $('#fClear').onclick = () => { stuFilter = { class: '', search: '', mode: 'name', roll: '' }; stuPage = 1; loadStudents(); };
   const searchInput = $('#fSearch') || $('#fRoll');
   if (searchInput) searchInput.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } };
+  const prevBtn = $('#stuPrev'); if (prevBtn) prevBtn.onclick = () => { if (stuPage > 1) { stuPage--; renderStudents(); } };
+  const nextBtn = $('#stuNext'); if (nextBtn) nextBtn.onclick = () => { if (stuPage < totalPages) { stuPage++; renderStudents(); } };
   if (isAdmin) {
     $('#addStu').onclick = () => studentForm();
     $('#expStu').onclick = () => downloadFile('/api/export/students', 'students.csv').catch(e => alert(e.message));
   }
   translateDom($('#view'));
 }
+// Edit from the Students list. Delete lives ONLY inside the student
+// Profile (with confirmation) — the big red Delete button on every list
+// row is gone, so a stray click can no longer delete a student.
+window.editStudent = async (id) => { const s = await api('/api/students/' + id); studentForm(s); };
 function studentForm(s) {
   s = s || {};
   openModal(`<h3>${s.id ? 'Edit' : 'Add'} Student</h3>
@@ -505,7 +625,7 @@ function studentForm(s) {
   <label>Roll No</label><input id="m_roll" value="${esc(s.roll_no||'')}">
   <label>B-Form No. (Birth Form / B-Form number)</label><input id="m_bform" placeholder="e.g. 35202-1234567-1" value="${esc(s.b_form_no||'')}">
   <label>Parent phone</label><input id="m_phone" value="${esc(s.phone||'')}">
-  ${s.id ? '' : '<p style="font-size:13px;color:var(--muted)">Is student ka parent login khud ban jayega — save karte hi username + password dikhaya jayega (password parent123). Agar isi phone par bhai/behen ka parent login pehle se hai to wahi login use hoga, naya nahi banega.</p>'}
+  ${s.id ? '' : '<p style="font-size:13px;color:var(--muted)">This student’s parent login is created automatically — the username + password will be shown right after saving (password parent123). If a sibling with the same phone already has a parent login, that login is reused — no new one is created.</p>'}
   <label>Monthly fee (Rs)</label><input id="m_fee" type="number" value="${s.monthly_fee||1500}">
   <label>Admission date</label><input id="m_adm" type="date" value="${esc(s.admission_date||'2026-04-01')}">
   <div style="display:flex;gap:8px;margin-top:12px"><button id="m_save">Save (server)</button><button class="secondary" onclick="closeModal()">Cancel</button></div>`);
@@ -523,9 +643,9 @@ function studentForm(s) {
         const pl = r.parentLogin;
         alert(pl.reused
           ? (pl.passwordKnown
-            ? 'Student saved! Parent login pehle se bana hua hai — Username: ' + pl.username + ' | Password: parent123 (isi phone wale bhai/behen ka login use ho raha hai).'
-            : 'Student saved! Parent login pehle se bana hua hai — Username: ' + pl.username + ' (password wohi hai jo parent ne khud rakha tha).')
-          : 'Student saved! Parent login ban gaya hai — Username: ' + pl.username + ' | Password: parent123. Ye login parent ko de dein — wo sirf isi bachay ko dekh sakta hai.');
+            ? 'Student saved! The parent login already exists — Username: ' + pl.username + ' | Password: parent123 (the same login is used for a sibling with this phone).'
+            : 'Student saved! The parent login already exists — Username: ' + pl.username + ' (the password is the one the parent chose).')
+          : 'Student saved! Parent login created — Username: ' + pl.username + ' | Password: parent123. Please give this login to the parent — they can only see this child.');
       }
     } catch (e) { alert(e.message); }
   };
@@ -608,18 +728,18 @@ window.viewStudent = async (id) => {
       const pl = await api('/api/students/' + id + '/parent-login');
       parentLoginHtml = pl.hasLogin
         ? `<p><b>Parent login:</b> Username <code>${esc(pl.username)}</code> — ${pl.passwordKnown ? 'Password <code>parent123</code>' : 'password parent ne khud set kiya tha'}</p>`
-        : '<p><b>Parent login:</b> abhi nahi bana — Edit se save karein to ban jayega.</p>';
+        : '<p><b>Parent login:</b> not created yet — save from Edit to create it.</p>';
     } catch (e) { parentLoginHtml = ''; }
   }
   openModal(`<h3>${esc(s.name)} — Class ${esc(s.class_name)}-${esc(s.section)}</h3>
-  <p>Roll ${esc(s.roll_no)} | Father: ${esc(s.father_name)} | Phone: ${esc(s.phone)}<br>B-Form No: ${esc(s.b_form_no || '— not recorded yet (Edit se add karein)')} | Monthly fee Rs ${s.monthly_fee} | Admission ${esc(s.admission_date)} | Status ${s.status}</p>
+  <p>Roll ${esc(s.roll_no)} | Father: ${esc(s.father_name)} | Phone: ${esc(s.phone)}<br>B-Form No: ${esc(s.b_form_no || '— not recorded yet (add it from Edit)')} | Monthly fee Rs ${s.monthly_fee} | Admission <span class="nowrap-date">${fmtD(s.admission_date)}</span> | Status ${s.status}</p>
   ${parentLoginHtml}
   ${examAccordionHTML}
   <h4>Previous Class Results</h4>
-  ${prevRows.length ? `<table><tr><th>Exam</th><th>Class</th><th>Total</th><th>%</th><th>Grade</th><th>Year</th><th></th></tr>${prevRows.map((r, i)=>`<tr><td>${esc(r.exam)}</td><td>${esc(r.cls)}</td><td>${esc(r.marks)}</td><td>${r.pct}%</td><td>${gradeFor(+r.pct)}</td><td>${esc(r.year)}</td><td><button class="secondary" onclick="viewPrevReportCard(${i})">View Report Card</button></td></tr>`).join('')}</table><p style="font-size:13px;color:var(--muted)">“View Report Card” se us purani class/exam ka poora report card khulta hai — subjects, marks, total, percentage aur grade ke saath. Promotion-record rows come from the promotion history; subject-result rows were added with a previous class chosen in Add Result.</p>` : '<p>No previous class results yet. Admin/teacher can add one from Results → + Add Result, class chunein (purani class), aur exam/marks likhein.</p>'}
+  ${prevRows.length ? `<table><tr><th>Exam</th><th>Class</th><th>Total</th><th>%</th><th>Grade</th><th>Year</th><th></th></tr>${prevRows.map((r, i)=>`<tr><td>${esc(r.exam)}</td><td>${esc(r.cls)}</td><td>${esc(r.marks)}</td><td>${r.pct}%</td><td>${gradeFor(+r.pct)}</td><td>${esc(r.year)}</td><td><button class="secondary" onclick="viewPrevReportCard(${i})">View Report Card</button></td></tr>`).join('')}</table><p style="font-size:13px;color:var(--muted)">“View Report Card” opens the full report card for that previous class/exam — subjects, marks, total, percentage and grade. Promotion-record rows come from the promotion history; subject-result rows were added with a previous class chosen in Add Result.</p>` : '<p>No previous class results yet. Admin/teacher can add one from Results → + Add Result, choosing the previous class, exam and marks.</p>'}
   <h4>Fees</h4>${s.fees.map(f=>`<p>${f.month}: Rs ${f.paid}/${f.amount} — ${f.status}</p>`).join('')}
   <h4>Promotions</h4>${s.promotions.map(p=>`<p>${esc(p.from_class)} → ${esc(p.to_class)} (${esc(p.exam)}, ${p.percentage}%)</p>`).join('') || '<p>None</p>'}
-  ${s.leaving ? `<h4>Leaving record</h4><p>${esc(s.leaving.leaving_date)} — ${esc(s.leaving.reason)} — SLC ${esc(s.leaving.slc_number)}</p>` : ''}
+  ${s.leaving ? `<h4>Leaving record</h4><p><span class="nowrap-date">${fmtD(s.leaving.leaving_date)}</span> — ${esc(s.leaving.reason)} — SLC ${esc(s.leaving.slc_number)}</p>` : ''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
   ${isAdmin ? `<button onclick="closeModal();studentForm(window._curStudent)">Edit</button>
   <button class="secondary" onclick="leaveStudent(${s.id})">Mark as Left School</button>
@@ -652,7 +772,7 @@ window.viewPrevReportCard = (i) => {
   <b>Class (at that time):</b> ${esc(row.cls)} &nbsp;|&nbsp; <b>Roll No:</b> ${esc(s.roll_no)} &nbsp;|&nbsp; <b>B-Form:</b> ${esc(s.b_form_no || '—')}</p>
   ${subjects.length
     ? `<table><tr><th>Subject</th><th>Marks Obtained</th><th>Total Marks</th><th>%</th></tr>${subjects.map(r => `<tr><td>${esc(r.subject)}</td><td>${r.marks}</td><td>${r.total_marks}</td><td>${(r.marks / r.total_marks * 100).toFixed(1)}%</td></tr>`).join('')}</table>`
-    : `<p style="font-size:13px;color:var(--muted)">Is exam ke subject-wise marks is record mein nahi hain — neeche wala result promotion record se liya gaya hai.</p>`}
+    : `<p style="font-size:13px;color:var(--muted)">This record has no subject-wise marks for this exam — the result below comes from the promotion record.</p>`}
   <h3>Total: ${subjects.length ? totalMarks + ' / ' + totalOf : '—'} &nbsp;•&nbsp; Percentage: ${pct}% &nbsp;•&nbsp; Grade: ${grade}</h3>
   <p style="font-size:13px;color:var(--muted)">Exam: ${esc(row.exam)} • Class: ${esc(row.cls)} • Year: ${esc(row.year || '')} • Source: ${esc(row.source || '')}</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px" class="no-print">
@@ -684,8 +804,8 @@ window.deleteStudent = async (id) => {
   try { s = await api('/api/students/' + id); } catch (e) { alert(e.message); return; }
   openModal(`<h3 style="color:#b91c1c">Delete Student — ${esc(s.name)}?</h3>
   <p>Class ${esc(s.class_name)}-${esc(s.section)} • Roll ${esc(s.roll_no)} • Father: ${esc(s.father_name)}</p>
-  <p><b>Ye hamesha ke liye delete ho jayega, wapas nahi aayega:</b> student ka record, attendance, fees, results, promotions, leaving record aur notifications.</p>
-  <p>Is student ka parent login bhi delete ho jayega — <b>sirf tab</b> jab us parent login se koi aur bacha linked nahi hai. Agar bhai/behen usi login se linked hain to parent login rehta hai.</p>
+  <p><b>This will be deleted forever and cannot be undone:</b> the student record, attendance, fees, results, promotions, leaving record and notifications.</p>
+  <p>This student’s parent login will also be deleted — <b>only if</b> no other child is linked to that parent login. If a sibling uses the same login, the parent login stays.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button class="danger" id="delConfirmBtn">Yes — Delete Forever</button>
     <button class="secondary" onclick="closeModal()">Cancel</button>
@@ -694,7 +814,7 @@ window.deleteStudent = async (id) => {
     try {
       const r = await api('/api/students/' + id, { method: 'DELETE' });
       closeModal();
-      alert('Student delete ho gaya: ' + s.name + ' (Class ' + s.class_name + ')' + (r.parentLoginsDeleted ? ' — parent login bhi delete ho gaya (koi aur bacha linked nahi tha).' : ' — parent login reh gaya (kisi aur bachay se linked hai).'));
+      alert('Student deleted: ' + s.name + ' (Class ' + s.class_name + ')' + (r.parentLoginsDeleted ? ' — the parent login was also deleted (no other child was linked).' : ' — the parent login stays (it is linked to another child).'));
       loadStudents();
     } catch (e) { alert(e.message); }
   };
@@ -705,10 +825,15 @@ async function loadAttendance() {
   const date = $('#todayInput').value;
   const isTeacher = me.role === 'teacher';
   if (isTeacher && !myClasses.length) { try { const t = await api('/api/my-teacher'); myClasses = t.assignments.map(a => a.class_name); myClasses = [...new Set(myClasses)]; } catch { myClasses = []; } }
-  let cls = isTeacher ? (stuFilter.class && myClasses.includes(stuFilter.class) ? stuFilter.class : (myClasses[0] || '')) : (stuFilter.class || '');
+  // Admin defaults to a real class (Nursery), never "no class": the old
+  // default was '' so the dropdown *showed* Nursery (first option) while
+  // the list was unfiltered — all 239 students, "239 students in this
+  // class". The class filter now always filters, table and count alike.
+  if (!isTeacher && !stuFilter.class) stuFilter.class = 'Nursery';
+  let cls = isTeacher ? (stuFilter.class && myClasses.includes(stuFilter.class) ? stuFilter.class : (myClasses[0] || '')) : stuFilter.class;
   // 1st-period rule — checked BEFORE anything to mark attendance is
   // rendered. Only the teacher who holds Period 1 for a class on this day
-  // gets the marking option at all: no Save button, no status dropdowns,
+  // gets the marking option at all: no Save button, no status buttons,
   // no "Mark all Present" — just a notice naming the Period 1 teacher and
   // a read-only view of the saved attendance. Admin always gets the option.
   // (The server enforces the same rule with 403, so it cannot be bypassed.)
@@ -724,28 +849,35 @@ async function loadAttendance() {
     }
   }
   const canMark = !isTeacher || (perm && perm.allowed);
-  const list = await api('/api/students?class=' + cls + '&status=active');
+  const list = await api('/api/students?class=' + encodeURIComponent(cls) + '&status=active');
   // Prefill with the attendance already saved for this date/class, so an
   // edit shows the real saved values instead of resetting to Present.
   let savedAtt = {};
   try { const rows = await api('/api/attendance?date=' + date + '&class=' + encodeURIComponent(cls)); rows.forEach(r => savedAtt[r.student_id] = r.status); } catch { savedAtt = {}; }
   const classOptions = isTeacher ? myClasses : CLASSES;
-  const statusOpts = (cur) => ['Present', 'Absent', 'Late', 'Leave'].map(s => `<option ${s === cur ? 'selected' : ''}>${s}</option>`).join('');
-  const statusCell = (s) => canMark
-    ? `<select data-sid="${s.id}" class="aStatus">${statusOpts(savedAtt[s.id] || 'Present')}</select>`
-    : `<b>${esc(savedAtt[s.id] || 'Not marked yet')}</b>`;
-  $('#view').innerHTML = `<div class="card"><h3>Attendance — ${date}${isTeacher ? ' (my classes only)' : ''}</h3>
-  <p style="font-size:13px;color:var(--muted)">Late ka matlab: Period 1 (08:00) se 30 minute ya zyada late (08:30 ya baad) aaye to Late mark karein — time likhne ki zaroorat nahi, sirf Late select karein. Late bhi present mein shamil hota hai.</p>
+  // Colour-coded quick buttons (not plain uncoloured dropdowns). Choices
+  // live in attChoices so a name search never loses an unsaved choice.
+  const attChoices = {};
+  const ATT_STATUSES = ['Present', 'Absent', 'Late', 'Leave'];
+  const statusCell = (s) => {
+    if (!canMark) return savedAtt[s.id] ? statusPill(savedAtt[s.id]) : statusPill('Not marked');
+    const cur = attChoices[s.id] || savedAtt[s.id] || 'Present';
+    return `<span class="att-btns" data-sid="${s.id}">${ATT_STATUSES.map(st => `<button type="button" class="att-btn${cur === st ? ' on on-' + st.toLowerCase() : ''}" data-sid="${s.id}" data-status="${st}">${st}</button>`).join('')}</span>`;
+  };
+  $('#view').innerHTML = `<div class="card"><h3>Attendance — <span class="nowrap-date">${fmtD(date)}</span>${isTeacher ? ' (my classes only)' : ''}</h3>
+  <p style="font-size:13px;color:var(--muted)">Late means: arrived 30 minutes or more after Period 1 starts (08:00), i.e. 08:30 or later — just select Late, no time needs to be written. Late also counts as present.</p>
   <div id="aPerm" style="margin:8px 0"></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px">
   <div><label style="margin:0 0 4px">Class</label><select id="aClass" style="max-width:160px">${classOptions.map(c=>`<option ${c===cls?'selected':''}>${c}</option>`).join('')}</select></div>
-  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search student (naam se)</label><input id="aSearch" placeholder="Naam likhein — e.g. Sara"></div>
+  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search student (by name)</label><input id="aSearch" placeholder="Type a name — e.g. Sara"></div>
   ${canMark ? '<button id="aAll">Mark all Present</button> <button id="aSave">Save Attendance</button>' : ''}
   ${isTeacher ? '' : '<button id="expAtt" class="secondary">Export Attendance CSV</button>'}</div>
-  <p id="aCount">${list.length} students in this class${canMark ? '' : ' — read-only view (neeche sirf saved attendance dikh rahi hai, mark karne ka option nahi hai)'}</p>
-  <table id="aTable"><tr><th>Name</th><th>Class</th><th>Status</th></tr>${list.map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.class_name)}</td><td>${statusCell(s)}</td></tr>`).join('')}</table></div>${isTeacher ? '' : '<div id="lateSummary"></div>'}`;
+  <p id="aCount">${list.length} students in Class ${esc(cls)}${canMark ? '' : ' — read-only view (only the saved attendance is shown below, there is no option to mark it)'}</p>
+  <table id="aTable"><tr><th>Name</th><th>Class</th><th>Status</th></tr>${list.map(s=>`<tr><td>${avatar(s.name, true)}${esc(s.name)}</td><td>${esc(s.class_name)}</td><td>${statusCell(s)}</td></tr>`).join('')}</table></div>${isTeacher ? '' : '<div id="lateSummary"></div>'}`;
+  const paintRow = (span, status) => { span.querySelectorAll('.att-btn').forEach(x => { const on = x.dataset.status === status; x.classList.toggle('on', on); x.classList.toggle('on-' + x.dataset.status.toLowerCase(), on); }); };
+  document.querySelectorAll('#aTable .att-btn').forEach(b => b.onclick = () => { attChoices[+b.dataset.sid] = b.dataset.status; paintRow(b.closest('.att-btns'), b.dataset.status); });
   $('#aClass').onchange = e => { stuFilter.class = e.target.value; loadAttendance(); };
-  // Name search filters the loaded rows in place (saved Present/Absent choices stay).
+  // Name search filters the loaded rows in place (saved choices stay).
   $('#aSearch').oninput = () => {
     const q = $('#aSearch').value.toLowerCase();
     let shown = 0;
@@ -754,30 +886,30 @@ async function loadAttendance() {
   };
   // These buttons only exist when the marking option is shown (canMark).
   // A teacher without Period 1 for this class never sees them at all.
-  const allBtn = $('#aAll'); if (allBtn) allBtn.onclick = () => document.querySelectorAll('.aStatus').forEach(x => x.value = 'Present');
+  const allBtn = $('#aAll'); if (allBtn) allBtn.onclick = () => { document.querySelectorAll('#aTable .att-btns').forEach(span => { attChoices[+span.dataset.sid] = 'Present'; paintRow(span, 'Present'); }); };
   const saveBtn = $('#aSave');
   if (saveBtn) saveBtn.onclick = async () => {
     try {
-      const records = [...document.querySelectorAll('.aStatus')].map(x => ({ student_id: +x.dataset.sid, status: x.value }));
+      const records = [...document.querySelectorAll('#aTable .att-btns')].map(span => ({ student_id: +span.dataset.sid, status: attChoices[+span.dataset.sid] || savedAtt[+span.dataset.sid] || 'Present' }));
       await api('/api/attendance', { method: 'POST', body: JSON.stringify({ date, records }) });
       // Dashboard figures must change immediately after an edit — refetch
       // them now (this was bug 1: the dashboard was only fetched at login).
       await refreshDashboard();
-      alert('Attendance saved to server database (' + records.length + ' records). Dashboard abhi update ho gaya hai — Present / Absent ke naye figures upar dikh rahe hain.');
+      alert('Attendance saved to the server database (' + records.length + ' records). The dashboard figures have been updated.');
     } catch (e) { alert(e.message); }
   };
   const expBtn = $('#expAtt'); if (expBtn) expBtn.onclick = () => downloadFile('/api/export/attendance?date=' + date, 'attendance-' + date + '.csv').catch(e => alert(e.message));
   // Notice (from the permission already checked before rendering): the
   // marking option itself is hidden for a teacher without Period 1 — no
-  // Save button, no dropdowns — only this notice + the read-only view.
+  // Save button, no status buttons — only this notice + the read-only view.
   const box = $('#aPerm');
   if (box && cls) {
     if (isTeacher) {
-      if (canMark && perm) box.innerHTML = `<div style="background:#dcfce7;border:1px solid #16a34a;border-radius:10px;padding:10px">✅ Aap ki 1st period hai — ${esc(perm.subject || '')}, Period 1 (${esc(perm.startTime || '')}–${esc(perm.endTime || '')}). Aap is class ki attendance laga sakte hain.</div>`;
-      else if (perm) box.innerHTML = `<div style="background:#fee2e2;border:1px solid #b91c1c;border-radius:10px;padding:10px">⛔ ${esc(perm.message || 'Sirf 1st period wale teacher attendance laga sakte hain.')} Is liye is class ki attendance lagane ka option aap ko nazar nahi aa raha.</div>`;
-      else box.innerHTML = `<div style="background:#fee2e2;border:1px solid #b91c1c;border-radius:10px;padding:10px">⛔ Permission check nahi ho saka — attendance lagane ka option chhupa diya gaya hai. Dobara try karein.</div>`;
+      if (canMark && perm) box.innerHTML = `<div style="background:#dcfce7;border:1px solid #16a34a;border-radius:10px;padding:10px">✅ This is your 1st period — ${esc(perm.subject || '')}, Period 1 (${esc(perm.startTime || '')}–${esc(perm.endTime || '')}). You can mark this class’s attendance.</div>`;
+      else if (perm) box.innerHTML = `<div style="background:#fee2e2;border:1px solid #b91c1c;border-radius:10px;padding:10px">⛔ ${esc(perm.message || 'Only the 1st-period teacher can mark attendance.')} That is why you do not see the option to mark this class’s attendance.</div>`;
+      else box.innerHTML = `<div style="background:#fee2e2;border:1px solid #b91c1c;border-radius:10px;padding:10px">⛔ The permission check failed — the option to mark attendance has been hidden. Please try again.</div>`;
     } else if (perm) {
-      box.innerHTML = `<p style="font-size:13px;color:var(--muted)">Is class ki 1st period ${esc(perm.period1TeacherName || '—')} ki hai (${esc(perm.subject || '')}, Period 1). Admin kisi bhi class ki attendance laga sakta hai — teacher ko sirf apni 1st period wali class ki attendance lagane ka option dikhta hai.</p>`;
+      box.innerHTML = `<p style="font-size:13px;color:var(--muted)">This class’s 1st period belongs to ${esc(perm.period1TeacherName || '—')} (${esc(perm.subject || '')}, Period 1). Admin can mark any class’s attendance — a teacher only sees the option for their own 1st-period class.</p>`;
     }
   }
   translateDom($('#view'));
@@ -791,11 +923,11 @@ async function loadLateSummary() {
   const month = $('#monthInput').value;
   try {
     const rows = await api('/api/attendance/late-counts?month=' + month);
-    if (!rows.length) { box.innerHTML = `<div class="card" style="margin-top:14px"><h3>⏰ Late this month (${month})</h3><p>Is mahine mein koi student late nahi aaya.</p></div>`; return; }
+    if (!rows.length) { box.innerHTML = `<div class="card" style="margin-top:14px"><h3>⏰ Late this month (${month})</h3><p>No student was late this month.</p></div>`; return; }
     box.innerHTML = `<div class="card" style="margin-top:14px"><h3>⏰ Late this month (${month}) — ${rows.length} student(s)</h3>
-    <p style="font-size:13px;color:var(--muted)">3 se zyada dafa late hone par (4th late se) parent ko notification jata hai, aur us ke baad har late par phir notification jata hai. Late bhi present mein shamil hota hai.</p>
+    <p style="font-size:13px;color:var(--muted)">If a student is late more than 3 times (from the 4th late), the parent is notified, and then on every late after that. Late also counts as present.</p>
     <table><tr><th>Student</th><th>Class</th><th>Late days</th><th>Last late</th><th>Parent notified?</th></tr>
-    ${rows.map(r => `<tr><td>${esc(r.name)}</td><td>${esc(r.class_name)}</td><td><b>${r.lateCount}</b></td><td>${esc(r.lastLate || '—')}</td><td>${r.lateCount >= 4 ? '<span class="badge pending">Yes — ' + r.lateCount + ' times</span>' : '<span class="badge">Not yet (needs 4)</span>'}</td></tr>`).join('')}</table></div>`;
+    ${rows.map(r => `<tr><td>${avatar(r.name, true)}${esc(r.name)}</td><td>${esc(r.class_name)}</td><td><b>${r.lateCount}</b></td><td><span class="nowrap-date">${fmtD(r.lastLate)}</span></td><td>${r.lateCount >= 4 ? '<span class="badge pending">Yes — ' + r.lateCount + ' times</span>' : '<span class="badge">Not yet (needs 4)</span>'}</td></tr>`).join('')}</table></div>`;
   } catch (e) { box.innerHTML = ''; }
 }
 
@@ -811,27 +943,37 @@ async function loadStaffAttendance() {
   const sumById = {}; summary.forEach(s => sumById[s.teacher_id] = s);
   const q = (staffFilter.search || '').toLowerCase();
   const list = teachers.filter(t => !q || t.name.toLowerCase().includes(q));
-  $('#view').innerHTML = `<div class="card"><h3>${isTeacher ? 'My Staff Attendance' : 'Staff Attendance (Teachers) — ' + date}</h3>
-  <p style="font-size:13px;color:var(--muted)">${isTeacher ? 'Ye aap ki apni staff attendance hai — mark admin karta hai. Neeche aap ka is mahine ka record hai.' : 'Ye students ki attendance se alag hai. Har teacher ki hazri is date ke liye mark karein, phir Save dabayein. Dashboard par “Staff Present Today” ka figure isi se update hota hai.'}</p>
+  // Same colour-coded quick buttons as student attendance.
+  const saChoices = {};
+  const SA_STATUSES = ['Present', 'Absent', 'Late', 'Leave'];
+  const saCell = (t) => {
+    if (isTeacher) return savedById[t.id] ? statusPill(savedById[t.id]) : statusPill('Not marked');
+    const cur = saChoices[t.id] || savedById[t.id] || 'Present';
+    return `<span class="att-btns" data-tid="${t.id}">${SA_STATUSES.map(st => `<button type="button" class="att-btn${cur === st ? ' on on-' + st.toLowerCase() : ''}" data-tid="${t.id}" data-status="${st}">${st}</button>`).join('')}</span>`;
+  };
+  $('#view').innerHTML = `<div class="card"><h3>${isTeacher ? 'My Staff Attendance' : 'Staff Attendance (Teachers) — <span class="nowrap-date">' + fmtD(date) + '</span>'}</h3>
+  <p style="font-size:13px;color:var(--muted)">${isTeacher ? 'This is your own staff attendance — it is marked by the admin. Your record for this month is below.' : 'This is separate from student attendance. Mark each teacher’s attendance for this date, then press Save. The dashboard figure “Staff Present Today” updates from this.'}</p>
   ${isTeacher ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
-  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search teacher (naam se)</label><input id="saSearch" placeholder="e.g. Ahmed, Fatima" value="${esc(staffFilter.search)}"></div>
+  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search teacher (by name)</label><input id="saSearch" placeholder="e.g. Ahmed, Fatima" value="${esc(staffFilter.search)}"></div>
   <button id="saGo">Search</button><button id="saClear" class="secondary">Clear</button></div>`}
-  <table><tr><th>Teacher</th><th>Designation</th><th>Status (${date})</th><th>${month} — Present / Total (%)</th></tr>
+  <table><tr><th>Teacher</th><th>Designation</th><th>Status (<span class="nowrap-date">${fmtD(date)}</span>)</th><th>${month} — Present / Total (%)</th></tr>
   ${list.map(t => { const s = sumById[t.id] || { present: 0, total: 0, pct: 0 };
-    return `<tr><td>${esc(t.name)}</td><td>${esc(t.designation)}</td>
-    <td>${isTeacher ? `<b>${esc(savedById[t.id] || 'Not marked yet')}</b>` : `<select data-tid="${t.id}" class="saStatus"><option ${savedById[t.id] === 'Present' ? 'selected' : ''}>Present</option><option ${savedById[t.id] === 'Absent' ? 'selected' : ''}>Absent</option><option ${savedById[t.id] === 'Late' ? 'selected' : ''}>Late</option><option ${savedById[t.id] === 'Leave' ? 'selected' : ''}>Leave</option></select>`}</td>
+    return `<tr><td>${avatar(t.name, true)}${esc(t.name)}</td><td>${esc(t.designation)}</td>
+    <td>${saCell(t)}</td>
     <td>${s.present} / ${s.total} (${s.pct}%)</td></tr>`; }).join('')}</table>
   ${isTeacher ? '' : `<div style="display:flex;gap:8px;margin-top:12px"><button id="saSave">Save Staff Attendance</button></div>`}
-  <p style="font-size:13px;color:var(--muted)">Monthly summary: ${month} ke liye har teacher ki hazri % upar wale column mein hai.</p></div>`;
+  <p style="font-size:13px;color:var(--muted)">Monthly summary: each teacher’s attendance % for ${month} is in the last column.</p></div>`;
+  const paintRow = (span, status) => { span.querySelectorAll('.att-btn').forEach(x => { const on = x.dataset.status === status; x.classList.toggle('on', on); x.classList.toggle('on-' + x.dataset.status.toLowerCase(), on); }); };
+  document.querySelectorAll('#view .att-btn').forEach(b => b.onclick = () => { saChoices[+b.dataset.tid] = b.dataset.status; paintRow(b.closest('.att-btns'), b.dataset.status); });
   const saGo = $('#saGo'); if (saGo) saGo.onclick = () => { staffFilter.search = ($('#saSearch').value || '').trim(); loadStaffAttendance(); };
   const saSearch = $('#saSearch'); if (saSearch) saSearch.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); staffFilter.search = (saSearch.value || '').trim(); loadStaffAttendance(); } };
   const saClear = $('#saClear'); if (saClear) saClear.onclick = () => { staffFilter.search = ''; loadStaffAttendance(); };
   const saSave = $('#saSave'); if (saSave) saSave.onclick = async () => {
     try {
-      const records = [...document.querySelectorAll('.saStatus')].map(x => ({ teacher_id: +x.dataset.tid, status: x.value }));
+      const records = [...document.querySelectorAll('#view .att-btns')].map(span => ({ teacher_id: +span.dataset.tid, status: saChoices[+span.dataset.tid] || savedById[+span.dataset.tid] || 'Present' }));
       await api('/api/staff-attendance', { method: 'POST', body: JSON.stringify({ date, records }) });
       await refreshDashboard();
-      alert('Staff attendance saved (' + records.length + ' records). Dashboard par “Staff Present Today” update ho gaya hai.');
+      alert('Staff attendance saved (' + records.length + ' records). “Staff Present Today” on the dashboard has been updated.');
     } catch (e) { alert(e.message); }
   };
   translateDom($('#view'));
@@ -848,12 +990,12 @@ async function loadFees() {
   <p><b>Total Rs ${total.toLocaleString()}</b> | Collected Rs ${collected.toLocaleString()} | Pending Rs ${(total-collected).toLocaleString()}</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:8px">
   <div><label style="margin:0 0 4px">Class</label><select id="feeClass" style="max-width:160px"><option value="">All classes</option>${CLASSES.map(c => `<option ${c===feeFilter.class?'selected':''}>${c}</option>`).join('')}</select></div>
-  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search (naam / roll / B-Form)</label><input id="feeSearch" placeholder="e.g. Sara, 01, 35202-..." value="${esc(feeFilter.search)}"></div>
+  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search (name / roll / B-Form)</label><input id="feeSearch" placeholder="e.g. Sara, 01, 35202-..." value="${esc(feeFilter.search)}"></div>
   <button id="feeGo">Search</button><button id="feeClear" class="secondary">Clear</button></div>
   <p>${fees.length} challan(s) found</p>
   <button id="genFees">Generate challans for this month</button> <button id="expFees" class="secondary">Export Fees CSV</button>
   <table><tr><th>Student</th><th>Class</th><th>Amount</th><th>Paid</th><th>Status</th><th>Method</th><th></th></tr>
-  ${fees.map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.class_name)}</td><td>${f.amount}</td><td>${f.paid}</td><td><span class="badge ${f.status}">${f.status}</span></td><td>${esc(f.payment_method||'-')}</td><td>${f.status!=='paid'?`<button onclick="payFee(${f.id},${f.amount-f.paid})">Record payment</button>`:''}</td></tr>`).join('')}</table></div>`;
+  ${fees.map(f=>`<tr><td>${esc(f.name)}</td><td>${esc(f.class_name)}</td><td>${f.amount}</td><td>${f.paid}</td><td>${statusPill(f.status)}</td><td>${esc(f.payment_method||'-')}</td><td>${f.status!=='paid'?`<button onclick="payFee(${f.id},${f.amount-f.paid})">Record payment</button>`:''}</td></tr>`).join('')}</table></div>`;
   const feeDoSearch = () => { feeFilter.class = $('#feeClass').value; feeFilter.search = ($('#feeSearch').value || '').trim(); loadFees(); };
   $('#feeGo').onclick = feeDoSearch;
   $('#feeSearch').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); feeDoSearch(); } };
@@ -872,7 +1014,7 @@ window.payFee = async (id, remaining) => {
 // ---- Results ----
 let resFilter = { search: '', class: '', exam: 'Mid Term 2026' };
 async function loadResults() {
-  if (me.role === 'parent') { $('#view').innerHTML = '<div class="card"><h3>Results</h3><p>Apne bachay ka result Dashboard / My Child se dekhein.</p></div>'; return; }
+  if (me.role === 'parent') { $('#view').innerHTML = '<div class="card"><h3>Results</h3><p>See your child’s result from Dashboard / My Child.</p></div>'; return; }
   const rows = await api('/api/results?' + new URLSearchParams({ exam: resFilter.exam, search: resFilter.search, class: resFilter.class }));
   const byStudent = {};
   rows.forEach(r => { (byStudent[r.student_id] = byStudent[r.student_id] || { name: r.name, cls: r.class_name, marks: 0, total: 0 }); byStudent[r.student_id].marks += r.marks; byStudent[r.student_id].total += r.total_marks; });
@@ -881,12 +1023,12 @@ async function loadResults() {
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px">
   <div><label style="margin:0 0 4px">Exam</label><select id="resExam" style="max-width:180px">${EXAM_OPTIONS.map(e => `<option ${e===resFilter.exam?'selected':''}>${e}</option>`).join('')}</select></div>
   <div><label style="margin:0 0 4px">Class</label><select id="resClass" style="max-width:160px"><option value="">All classes</option>${CLASSES.map(c => `<option ${c===resFilter.class?'selected':''}>${c}</option>`).join('')}</select></div>
-  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search (naam / roll / subject)</label><input id="resSearch" placeholder="e.g. Sara, 01, Maths" value="${esc(resFilter.search)}"></div>
+  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Search (name / roll / subject)</label><input id="resSearch" placeholder="e.g. Sara, 01, Maths" value="${esc(resFilter.search)}"></div>
   <button id="resGo">Search</button><button id="resClear" class="secondary">Clear</button></div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="addRes">+ Add Result</button>
   ${me.role === 'admin' ? '<button id="expRes" class="secondary">Export Results CSV</button>' : ''}</div>
   <table><tr><th>Student</th><th>Class</th><th>Total</th><th>%</th><th>Grade</th></tr>
-  ${list.slice(0,120).map(s=>`<tr><td>${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${s.marks}/${s.total}</td><td>${s.pct}%</td><td>${s.pct>=90?'A+':s.pct>=80?'A':s.pct>=70?'B':s.pct>=60?'C':s.pct>=50?'D':'F'}</td></tr>`).join('')}</table><p>Showing top 120 of ${list.length} students.</p></div>`;
+  ${list.slice(0,120).map(s=>`<tr><td>${avatar(s.name, true)}${esc(s.name)}</td><td>${esc(s.cls)}</td><td>${s.marks}/${s.total}</td><td>${s.pct}%</td><td>${s.pct>=90?'A+':s.pct>=80?'A':s.pct>=70?'B':s.pct>=60?'C':s.pct>=50?'D':'F'}</td></tr>`).join('')}</table><p>Showing top 120 of ${list.length} students.</p></div>`;
   const expBtn = $('#expRes'); if (expBtn) expBtn.onclick = () => downloadFile('/api/export/results?exam=' + encodeURIComponent(resFilter.exam), 'results.csv').catch(e => alert(e.message));
   const resDoSearch = () => { resFilter.exam = $('#resExam').value; resFilter.class = $('#resClass').value; resFilter.search = ($('#resSearch').value || '').trim(); loadResults(); };
   $('#resGo').onclick = resDoSearch;
@@ -907,9 +1049,9 @@ async function resultForm() {
   <label>Search student (name / roll no / class)</label><input id="r_search" placeholder="e.g. Sara, 01, Class 5">
   <label>Student</label><select id="r_student"></select>
   <label>Class (kis class ka result hai?)</label><select id="r_class">${CLASSES.map(c => `<option>${c}</option>`).join('')}</select>
-  <p style="font-size:13px;color:var(--muted)">Default: student ki current class. Purani class ka result add karna ho to yahan woh class chunein — woh result student ki profile mein “Previous Class Results” mein dikhega.</p>
+  <p style="font-size:13px;color:var(--muted)">Default: the student’s current class. To add a result for a previous class, choose that class here — it will appear in the student’s profile under “Previous Class Results”.</p>
   <label>Exam</label><select id="r_exam">${EXAM_OPTIONS.map(e => `<option ${e === 'Mid Term 2026' ? 'selected' : ''}>${e}</option>`).join('')}</select>
-  <p style="font-size:13px;color:var(--muted)">Exam sirf in teen mein se chunein — 1st Term, Mid Term ya Final Term. Free text nahi hai.</p>
+  <p style="font-size:13px;color:var(--muted)">Choose the exam from these three only — 1st Term, Mid Term or Final Term. No free text.</p>
   <label>Subject</label><select id="r_subject"></select>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
     <div><label>Marks obtained</label><input id="r_marks" type="number" min="0" value="70"></div>
@@ -931,7 +1073,7 @@ async function resultForm() {
     let subs = subjectsForClass(cls);
     if (me.role === 'teacher') {
       subs = resultTeacherAssign.filter(a => a.class_name === cls).map(a => a.subject);
-      $('#r_hint').textContent = subs.length ? 'Teacher: sirf apne assigned subjects ka result add kar sakte hain (Class ' + cls + ').' : 'Is class (' + cls + ') mein aap ko koi subject assign nahi hai — pehle admin se assignment karwayein.';
+      $('#r_hint').textContent = subs.length ? 'Teacher: you can only add results for your assigned subjects (Class ' + cls + ').' : 'You have no subject assigned in this class (' + cls + ') — ask the admin to assign one first.';
     } else if (sel) {
       $('#r_hint').textContent = 'Student: ' + sel.name + ' — current Class ' + sel.class_name + ', Roll ' + sel.roll_no + '. Result Class ' + cls + ' ke liye save hoga.';
     }
@@ -946,7 +1088,7 @@ async function resultForm() {
       const body = { student_id: +$('#r_student').value, exam: $('#r_exam').value.trim(), subject: $('#r_subject').value, marks: +$('#r_marks').value, total_marks: +$('#r_total').value, class_name: $('#r_class').value };
       if (!body.student_id || !body.exam || !body.subject) { alert('Please pick a student, exam and subject.'); return; }
       await api('/api/results', { method: 'POST', body: JSON.stringify(body) });
-      closeModal(); alert('Result saved (Class ' + body.class_name + '). Student profile aur Results list mein ab naya result dikhega.' + (body.class_name !== (resultStudents.find(s => s.id === body.student_id) || {}).class_name ? ' Ye previous class ka result hai — profile mein “Previous Class Results” mein dikhega.' : ''));
+      closeModal(); alert('Result saved (Class ' + body.class_name + '). The new result now appears in the student profile and the Results list.' + (body.class_name !== (resultStudents.find(s => s.id === body.student_id) || {}).class_name ? ' This is a previous-class result — it appears in the profile under “Previous Class Results”.' : ''));
       loadResults();
     } catch (e) { alert(e.message); }
   };
@@ -960,11 +1102,11 @@ async function loadTeachers() {
   const isTeacher = me.role === 'teacher';
   const isAdmin = me.role === 'admin';
   $('#view').innerHTML = `<div class="card"><h3>${isTeacher ? 'My Profile' : 'Teachers & Staff (' + teachersCache.length + ')'}</h3>
-  ${isTeacher ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px"><div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search teacher (naam / subject / designation)</label><input id="tSearch" placeholder="e.g. Ahmed, Maths, Senior Teacher" value="${esc(teacherSearch)}"></div><button id="tGo">Search</button><button id="tClear" class="secondary">Clear</button></div>`}
-  ${isAdmin ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="addTeacher">+ Add Teacher / Staff</button><span style="font-size:13px;color:var(--muted);align-self:center">Naye teacher ka login khud ban jayega — username = pehla naam (small letters), password <code>teacher123</code>.</span></div>' : ''}
+  ${isTeacher ? '' : `<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-bottom:10px"><div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search teacher (name / subject / designation)</label><input id="tSearch" placeholder="e.g. Ahmed, Maths, Senior Teacher" value="${esc(teacherSearch)}"></div><button id="tGo">Search</button><button id="tClear" class="secondary">Clear</button></div>`}
+  ${isAdmin ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="addTeacher">+ Add Teacher / Staff</button><span style="font-size:13px;color:var(--muted);align-self:center">A new teacher’s login is created automatically — username = first name (lowercase), password <code>teacher123</code>.</span></div>' : ''}
   <table><tr><th>Name</th><th>Designation</th><th>Qualification</th>${isTeacher ? '' : '<th>Salary</th>'}<th>Phone</th><th>Assignments</th><th></th></tr>
-  ${teachersCache.length === 0 ? '<p>Koi teacher nahi mila — search dobara check karein.</p>' : ''}
-  ${teachersCache.map(t=>`<tr><td>${esc(t.name)}</td><td>${esc(t.designation)}</td><td>${esc(t.qualification)}</td>${isTeacher ? '' : `<td>Rs ${t.salary}</td>`}<td>${esc(t.phone)}</td><td>${t.assignments.map(a=>esc(a.class_name)+' '+esc(a.subject)).join(', ')}</td><td><button class="secondary" onclick="viewTeacher(${t.id})">Profile</button>${isAdmin ? ` <button class="secondary" onclick="editTeacher(${t.id})">Edit</button>` : ''}</td></tr>`).join('')}</table></div>`;
+  ${teachersCache.length === 0 ? '<p>No teacher found — please check the search.</p>' : ''}
+  ${teachersCache.map(t=>`<tr><td>${avatar(t.name, true)}${esc(t.name)}</td><td>${esc(t.designation)}</td><td>${esc(t.qualification)}</td>${isTeacher ? '' : `<td>Rs ${t.salary}</td>`}<td>${esc(t.phone)}</td><td>${t.assignments.map(a=>esc(a.class_name)+' '+esc(a.subject)).join(', ')}</td><td><button class="secondary" onclick="viewTeacher(${t.id})">Profile</button>${isAdmin ? ` <button class="secondary" onclick="editTeacher(${t.id})">Edit</button>` : ''}</td></tr>`).join('')}</table></div>`;
   const tGo = $('#tGo'); if (tGo) tGo.onclick = () => { teacherSearch = ($('#tSearch').value || '').trim(); loadTeachers(); };
   const tSearch = $('#tSearch'); if (tSearch) tSearch.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); teacherSearch = (tSearch.value || '').trim(); loadTeachers(); } };
   const tClear = $('#tClear'); if (tClear) tClear.onclick = () => { teacherSearch = ''; loadTeachers(); };
@@ -981,7 +1123,7 @@ function teacherForm(t) {
   teacherAssignDraft = (t.assignments || []).map(a => ({ class_name: a.class_name, subject: a.subject }));
   const v = k => esc(t[k] || '');
   openModal(`<h3>${t.id ? 'Edit Teacher Profile' : 'Add Teacher / Staff'}</h3>
-  <p style="font-size:13px;color:var(--muted)">${t.id ? 'Purane teacher ki khaali fields bhi yahin se bhari ja sakti hain.' : 'Naye teacher ka login khud ban jayega — username = pehla naam (small letters), password <code>teacher123</code>.'}</p>
+  <p style="font-size:13px;color:var(--muted)">${t.id ? 'Empty fields of an existing teacher can also be filled in here.' : 'A new teacher’s login is created automatically — username = first name (lowercase), password <code>teacher123</code>.'}</p>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px">
     <div><label>Full name *</label><input id="t_name" placeholder="e.g. Ali Raza" value="${v('name')}"></div>
     <div><label>Father name</label><input id="t_father" placeholder="e.g. Muhammad Raza" value="${v('father_name')}"></div>
@@ -999,7 +1141,7 @@ function teacherForm(t) {
   </div>
   <label>Designation / Post</label><input id="t_des" placeholder="e.g. Teacher, Senior Teacher, Computer Teacher" list="t_des_list" value="${v('designation')}"><datalist id="t_des_list"><option>Teacher</option><option>Senior Teacher</option><option>Junior Teacher</option><option>Science Teacher</option><option>Computer Teacher</option><option>Qaria</option></datalist>
   <h4>Classes &amp; Subjects (assignments)</h4>
-  <p style="font-size:13px;color:var(--muted)">Class chunein, phir subject chunein, phir “Add assignment” dabayein. Ek teacher ko kayi classes di ja sakti hain — lekin sirf <b>ek hi subject</b> (pehli assignment wala subject hi teacher ka subject ban jata hai, baaki subjects ki assignments save nahi hongi). Aur ek class ka ek subject <b>sirf ek teacher</b> ko assign ho sakta hai — jo subject kisi aur teacher ko assign hai wo neeche disabled dikhega.</p>
+  <p style="font-size:13px;color:var(--muted)">Choose a class, then a subject, then press “Add assignment”. One teacher can be given several classes — but only <b>one subject</b> (the first assignment’s subject becomes the teacher’s subject; assignments in other subjects are not saved). And one class’s one subject can only be assigned to <b>one teacher</b> — a subject already assigned to another teacher appears disabled below.</p>
   <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:end">
     <div><label>Class</label><select id="t_class">${CLASSES.map(c=>`<option>${c}</option>`).join('')}</select></div>
     <div><label>Subject</label><select id="t_subj"></select></div>
@@ -1020,21 +1162,21 @@ function teacherForm(t) {
     $('#t_subj').innerHTML = subjectsForClass(cls).map(s => {
       const holder = takenBy[cls + '|' + s];
       return holder
-        ? `<option value="${esc(s)}" disabled>${esc(s)} — ${esc(holder)} ko assign hai</option>`
+        ? `<option value="${esc(s)}" disabled>${esc(s)} — assigned to ${esc(holder)}</option>`
         : `<option>${esc(s)}</option>`;
     }).join('');
   };
   const renderAssign = () => {
     $('#t_assignList').innerHTML = teacherAssignDraft.length
       ? teacherAssignDraft.map((a, i) => `<span class="chip">Class ${esc(a.class_name)} — ${esc(a.subject)} <button type="button" class="chip-x" onclick="window._delAssign(${i})">×</button></span>`).join(' ')
-      : '<p style="font-size:13px;color:var(--muted)">Abhi koi assignment nahi — kam se kam ek assignment add karein taake teacher ki timetable aur classes ban sakein.</p>';
+      : '<p style="font-size:13px;color:var(--muted)">No assignment yet — add at least one assignment so the teacher’s timetable and classes can be built.</p>';
   };
   window._delAssign = (i) => { teacherAssignDraft.splice(i, 1); renderAssign(); };
   $('#t_class').onchange = fillSubj; fillSubj(); renderAssign();
   $('#t_addAssign').onclick = () => {
     const a = { class_name: $('#t_class').value, subject: $('#t_subj').value };
     const holder = takenBy[a.class_name + '|' + a.subject];
-    if (holder) { alert('Class ' + a.class_name + ' ka ' + a.subject + ' pehle se ' + holder + ' ko assign hai — ek class ka ek subject sirf ek teacher ko assign ho sakta hai.'); return; }
+    if (holder) { alert('Class ' + a.class_name + ' ' + a.subject + ' is already assigned to ' + holder + ' — one class’s one subject can only be assigned to one teacher.'); return; }
     if (!teacherAssignDraft.some(x => x.class_name === a.class_name && x.subject === a.subject)) teacherAssignDraft.push(a);
     renderAssign();
   };
@@ -1046,12 +1188,12 @@ function teacherForm(t) {
       if (t.id) {
         body.subjects = [...new Set(teacherAssignDraft.map(a => a.subject))].join(', ');
         await api('/api/teachers/' + t.id, { method: 'PUT', body: JSON.stringify(body) });
-        closeModal(); alert('Teacher profile updated! Saari details save ho gayi hain.');
+        alert('Teacher profile updated! All details have been saved.');
         loadTeachers();
       } else {
         const r = await api('/api/teachers', { method: 'POST', body: JSON.stringify(body) });
         closeModal();
-        alert('Teacher saved! Login ban gaya hai — Username: ' + r.loginUsername + ' | Password: teacher123\nAssignments: ' + r.assignmentsSaved + ' saved. Teacher isi login se apni classes dekh sakta hai.');
+        alert('Teacher saved! Login created — Username: ' + r.loginUsername + ' | Password: teacher123\nAssignments: ' + r.assignmentsSaved + ' saved. The teacher can see their classes with this login.');
         loadTeachers();
       }
     } catch (e) { alert(e.message); }
@@ -1080,7 +1222,7 @@ window.viewTeacher = async (id) => {
     ${field('Designation / Post', t.designation)}
     <p><b>Staff attendance:</b> ${t.attPct}%</p>
   </div>
-  <p style="font-size:13px;color:var(--muted)">Khaali fields purane teachers ki hain — admin Edit Profile se bhar sakta hai.</p>
+  <p style="font-size:13px;color:var(--muted)">Empty fields belong to older teachers — the admin can fill them from Edit Profile.</p>
   <h4>Subject-wise student progress (from real Mid Term results)</h4>
   ${t.progress.map(p=>`<div class="progress-row"><span>Class ${esc(p.class_name)} ${esc(p.subject)}</span><div class="bar"><i style="width:${p.avg}%"></i></div><b>${p.avg}%</b></div><p style="font-size:13px;color:#64748b">Top: ${p.top.map(x=>esc(x.name)+' '+x.pct.toFixed(0)+'%').join(', ') || '-'}</p>`).join('')}
   <h4>Weekly timetable — Periods (rows) × Days (columns)</h4>
@@ -1114,28 +1256,28 @@ async function loadTimetable() {
   ${isAdmin ? `<select id="tClass" style="max-width:160px">${CLASSES.map(c=>`<option ${c===cls?'selected':''}>${c}</option>`).join('')}</select>
   <button id="regen" class="secondary">Regenerate from teacher assignments</button>` : ''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:10px 0">
-  <div><label style="margin:0 0 4px">Date (chhuti / substitute dekhne ke liye)</label><input type="date" id="ttDate" value="${ttDate}" style="max-width:170px"></div>
-  <span style="font-size:13px;color:var(--muted);align-self:center">Is date ko jo teacher Leave/Absent hai, us ki periods “Free — chhuti” dikhengi — box par click karke substitute lagayein.</span></div>
+  <div><label style="margin:0 0 4px">Date (to see leave / substitutes)</label><input type="date" id="ttDate" value="${ttDate}" style="max-width:170px"></div>
+  <span style="font-size:13px;color:var(--muted);align-self:center">On this date, periods of teachers on Leave/Absent show as “Free — on leave” — click a box to assign a substitute.</span></div>
   ${isAdmin ? `<div class="card" style="margin:10px 0"><h3 style="margin-top:0">Timetable Settings (Admin)</h3>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
   <div><label style="margin:0 0 4px">Periods per day</label><select id="ttPeriods" style="max-width:110px">${[4,5,6,7,8].map(n=>`<option value="${n}" ${n===settings.periodsPerDay?'selected':''}>${n} periods</option>`).join('')}</select></div>
   <button id="ttSaveSettings">Save Settings</button><span id="ttSettingsMsg" style="font-size:13px"></span></div>
-  <p style="font-size:13px;color:var(--muted)">Periods badalne par grid foran badal jata hai — zyada periods Free add hote hain, kam karne par aakhri periods hat jate hain. Neeche har period ka time bhi badal sakte hain — time poore hafte ki us period ke liye badalta hai.</p>
+  <p style="font-size:13px;color:var(--muted)">Changing the periods updates the grid immediately — extra periods are added as Free, and reducing removes the last periods. You can also change each period’s time below — a time changes for that period across the whole week.</p>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px">
   ${fullTimes.map(t=>`<div><label style="margin:0 0 4px">Period ${t.period}${t.period > settings.periodsPerDay ? ' (abhi off)' : ''}</label><div style="display:flex;gap:4px"><input type="time" data-pt="${t.period}" data-k="start" value="${t.start}"><input type="time" data-pt="${t.period}" data-k="end" value="${t.end}"></div></div>`).join('')}
   </div></div>` : ''}
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin:10px 0">
-  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search timetable (subject / teacher naam)</label><input id="ttSearch" placeholder="e.g. Maths, Ahmed Raza" value="${esc(window._ttSearch || '')}"></div>
+  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search timetable (subject / teacher name)</label><input id="ttSearch" placeholder="e.g. Maths, Ahmed Raza" value="${esc(window._ttSearch || '')}"></div>
   <button id="ttGo">Search</button><button id="ttClear" class="secondary">Clear</button></div>
   <div id="ttMatches"></div>
   ${timetableGridHTML(rows, { showClass: me.role === 'teacher', showTeacher: isAdmin, clickable: isAdmin })}
   ${isAdmin ? `<div class="card" style="margin-top:14px"><h3 style="margin-top:0">Edit a period (Admin)</h3>
-  <p style="font-size:13px;color:var(--muted)">Ek teacher ek hi waqt par sirf ek class mein ho sakta hai — jo teacher us Day + Period mein kisi aur class mein pehle se booked hai, wo is list mein <b>nahi</b> aayega (ya disabled dikhega, wajah ke saath). Sirf usi subject ke teacher dikhte hain jo subject aap ne chuna hai — dusre subject ka teacher kabhi offer nahi hota. Aur ek class ka ek subject sirf usi teacher ko mil sakta hai jis ko wo assign hai — dusra teacher (chahe usi subject ka ho) disabled dikhega. Koi teacher free nahi to period ko <b>Free</b> rakhein.</p>
+  <p style="font-size:13px;color:var(--muted)">One teacher can only be in one class at a time — a teacher already booked in another class at that Day + Period will <b>not</b> appear in this list (or appears disabled, with the reason). Only teachers of the subject you chose are shown — a teacher of another subject is never offered. And one class’s one subject can only go to the teacher it is assigned to — another teacher (even of the same subject) appears disabled. If no teacher is free, keep the period <b>Free</b>.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
   <div><label style="margin:0 0 4px">Day</label><select id="epDay" style="max-width:130px">${TT_DAYS.map(d=>`<option>${d}</option>`).join('')}</select></div>
   <div><label style="margin:0 0 4px">Period</label><select id="epPeriod" style="max-width:100px">${[1,2,3,4,5,6].map(p=>`<option value="${p}">Period ${p}</option>`).join('')}</select></div>
   <div><label style="margin:0 0 4px">Subject</label><select id="epSubject" style="max-width:160px"></select></div>
-  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Teacher (sirf free teachers)</label><select id="epTeacher"></select></div>
+  <div style="flex:1;min-width:200px"><label style="margin:0 0 4px">Teacher (only free teachers)</label><select id="epTeacher"></select></div>
   <button id="epSave">Save Period</button></div>
   <p id="epMsg" style="font-size:13px"></p></div>` : ''}</div>`;
   const ttDoSearch = () => {
@@ -1159,7 +1301,7 @@ async function loadTimetable() {
   const ttDateEl = $('#ttDate'); if (ttDateEl) ttDateEl.onchange = e => { window._ttDate = e.target.value; loadTimetable(); };
   if (isAdmin) {
     $('#tClass').onchange = e => { stuFilter.class = e.target.value; loadTimetable(); };
-    $('#regen').onclick = async () => { const r = await api('/api/timetable/regenerate', { method: 'POST' }); alert('Timetable regenerate ho gaya — filled: ' + r.filled + ', Free: ' + r.free + ', conflicts: ' + r.conflicts); loadTimetable(); };
+    $('#regen').onclick = async () => { const r = await api('/api/timetable/regenerate', { method: 'POST' }); alert('Timetable regenerated — filled: ' + r.filled + ', Free: ' + r.free + ', conflicts: ' + r.conflicts); loadTimetable(); };
     // Settings: periods per day + slot times (server-side, persists).
     const saveBtn = $('#ttSaveSettings');
     if (saveBtn) saveBtn.onclick = async () => {
@@ -1171,7 +1313,7 @@ async function loadTimetable() {
           periodTimes.push([s, e]);
         }
         const r = await api('/api/timetable/settings', { method: 'POST', body: JSON.stringify({ periodsPerDay: Number($('#ttPeriods').value), periodTimes }) });
-        $('#ttSettingsMsg').textContent = 'Settings save ho gayi — ' + r.settings.periodsPerDay + ' periods/day, filled ' + r.filled + ', Free ' + r.free + '.';
+        $('#ttSettingsMsg').textContent = 'Settings saved — ' + r.settings.periodsPerDay + ' periods/day, filled ' + r.filled + ', Free ' + r.free + '.';
         loadTimetable();
       } catch (e) { const m = $('#ttSettingsMsg'); if (m) m.textContent = e.message; else alert(e.message); }
     };
@@ -1194,13 +1336,13 @@ async function loadTimetable() {
       const wrongSubject = list.filter(t => t.available && !t.qualified);
       $('#epTeacher').innerHTML = '<option value="">— Free (koi teacher nahi) —</option>'
         + free.map(t => `<option value="${t.id}">${esc(t.name)} (${esc(t.subjects || '')})</option>`).join('')
-        + notHolder.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — Class ${esc(cls)} ka ${esc(subj)} pehle se ${esc(holderName)} ko assign hai</option>`).join('')
-        + booked.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — busy: Class ${esc(t.bookedClass || '')} mein pehle se booked</option>`).join('')
-        + wrongSubject.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — sirf ${esc(t.subjects || '')} parhate hain, ${esc(subj)} nahi</option>`).join('');
-      $('#epMsg').textContent = subj === 'Free' ? 'Free period — teacher select na karein.'
-        : holderName && !free.length ? 'Class ' + cls + ' ka ' + subj + ' pehle se ' + holderName + ' ko assign hai — ' + holderName + ' is waqt free nahi hain, period Free rakhein.'
-        : !holderName ? 'Class ' + cls + ' ka ' + subj + ' kisi teacher ko assign nahi hai — pehle Teacher ki assignments mein add karein.'
-        : free.length + ' teacher(s) free hain is waqt (' + esc(subj) + ' ke liye).';
+        + notHolder.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — Class ${esc(cls)} ${esc(subj)} is already assigned to ${esc(holderName)}</option>`).join('')
+        + booked.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — busy: already booked in Class ${esc(t.bookedClass || '')}</option>`).join('')
+        + wrongSubject.map(t => `<option value="${t.id}" disabled>${esc(t.name)} — only teaches ${esc(t.subjects || '')}, not ${esc(subj)}</option>`).join('');
+      $('#epMsg').textContent = subj === 'Free' ? 'Free period — do not select a teacher.'
+        : holderName && !free.length ? 'Class ' + cls + ' ' + subj + ' is already assigned to ' + holderName + ' — ' + holderName + ' is not free right now, keep the period Free.'
+        : !holderName ? 'Class ' + cls + ' ' + subj + ' is not assigned to any teacher — add it in the teacher’s assignments first.'
+        : free.length + ' teacher(s) are free right now (for ' + esc(subj) + ').';
     };
     fillSubjects();
     $('#epDay').onchange = fillTeachers; $('#epPeriod').onchange = fillTeachers; $('#epSubject').onchange = fillTeachers;
@@ -1209,7 +1351,7 @@ async function loadTimetable() {
       try {
         const subject = $('#epSubject').value;
         await api('/api/timetable/period', { method: 'POST', body: JSON.stringify({ class_name: cls, day: $('#epDay').value, period: Number($('#epPeriod').value), subject, teacher_id: subject === 'Free' || !$('#epTeacher').value ? null : Number($('#epTeacher').value) }) });
-        $('#epMsg').textContent = 'Period save ho gaya.';
+        $('#epMsg').textContent = 'Period saved.';
         loadTimetable();
       } catch (e) { $('#epMsg').textContent = e.message; }
     };
@@ -1243,17 +1385,17 @@ window.openTtCellEdit = async (day, period) => {
   const rowSubject = row.onLeave ? (row.original_subject || row.subject) : row.subject;
   const curTime = (window._ttSettings && window._ttSettings.periodTimes && window._ttSettings.periodTimes[period - 1]) || { start: row.start_time || '08:00', end: row.end_time || '08:45' };
   openModal(`<h3>Edit Period — Class ${esc(cls)}, ${esc(day)}, Period ${period}</h3>
-  ${isLeave ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-bottom:10px">⚠️ <b>${esc(row.original_teacher_name || '')} ${date} ko chhuti par hain (${esc(row.leaveStatus || 'Leave')})</b> — ye period is date ke liye Free hai. Neeche se substitute chunein — substitute <b>sirf ${date}</b> ke liye lagega, weekly timetable nahi badlega. Substitute Period 1 ka ho to wohi us din ki attendance bhi laga sakta hai.</div>` : ''}
-  ${hasSub ? `<div style="background:#dcfce7;border:1px solid #16a34a;border-radius:10px;padding:10px;margin-bottom:10px">✅ Is date ke liye substitute laga hua hai: <b>${esc(row.teacher_name || '')}</b> (${esc(row.subject)}). “Clear Substitute” se hata sakte hain.</div>` : ''}
-  ${!isLeave && row.subject !== 'Free' ? `<p style="font-size:13px;color:var(--muted)">Abhi: <b>${esc(row.subject)}</b> — ${esc(row.teacher_name || '—')} (${esc(row.start_time || '')}–${esc(row.end_time || '')})</p>` : ''}
-  <label>Subject (is class ka)${isLeave ? ' — original subject: ' + esc(rowSubject) : ''}</label><select id="ceSubject">${subs.map(s => `<option ${s === rowSubject ? 'selected' : ''}>${s}</option>`).join('')}<option ${rowSubject === 'Free' ? 'selected' : ''}>Free</option></select>
-  <label>Teacher — sirf free teachers (is waqt koi class nahi parha rahe)</label><select id="ceTeacher"></select>
+  ${isLeave ? `<div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:10px;margin-bottom:10px">⚠️ <b>${esc(row.original_teacher_name || '')} is on leave on <span class="nowrap-date">${fmtD(date)}</span> (${esc(row.leaveStatus || 'Leave')})</b> — this period is Free for this date. Choose a substitute below — the substitute applies <b>only for ${fmtD(date)}</b>, the weekly timetable does not change. If the substitute holds Period 1, they can also mark that day’s attendance.</div>` : ''}
+  ${hasSub ? `<div style="background:#dcfce7;border:1px solid #16a34a;border-radius:10px;padding:10px;margin-bottom:10px">✅ A substitute is assigned for this date: <b>${esc(row.teacher_name || '')}</b> (${esc(row.subject)}). You can remove it with “Clear Substitute”.</div>` : ''}
+  ${!isLeave && row.subject !== 'Free' ? `<p style="font-size:13px;color:var(--muted)">Now: <b>${esc(row.subject)}</b> — ${esc(row.teacher_name || '—')} (${esc(row.start_time || '')}–${esc(row.end_time || '')})</p>` : ''}
+  <label>Subject (for this class)${isLeave ? ' — original subject: ' + esc(rowSubject) : ''}</label><select id="ceSubject">${subs.map(s => `<option ${s === rowSubject ? 'selected' : ''}>${s}</option>`).join('')}<option ${rowSubject === 'Free' ? 'selected' : ''}>Free</option></select>
+  <label>Teacher — only free teachers (not teaching any class at this time)</label><select id="ceTeacher"></select>
   <p id="ceMsg" style="font-size:13px;color:#64748b"></p>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
     <div><label>Start time</label><input id="ceStart" type="time" value="${esc(curTime.start)}"></div>
     <div><label>End time</label><input id="ceEnd" type="time" value="${esc(curTime.end)}"></div>
   </div>
-  <p style="font-size:13px;color:var(--muted)">Time badalne par ye time poore hafte ki Period ${period} ke liye badal jayega (slot time hai, ek cell ka nahi).</p>
+  <p style="font-size:13px;color:var(--muted)">Changing the time changes it for Period ${period} across the whole week (it is a slot time, not one cell’s time).</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
     <button id="ceSave">${isLeave ? 'Save Substitute (' + esc(date) + ')' : 'Save Period'}</button>
     <button id="ceFree" class="secondary">${hasSub ? 'Clear Substitute' : 'Set Free'}</button>
@@ -1262,7 +1404,7 @@ window.openTtCellEdit = async (day, period) => {
   const fillTeachers = async () => {
     const subj = $('#ceSubject').value;
     const sel = $('#ceTeacher');
-    if (subj === 'Free') { sel.innerHTML = '<option value="">— Free (koi teacher nahi) —</option>'; sel.disabled = true; $('#ceMsg').textContent = 'Free period — teacher select na karein.'; return; }
+    if (subj === 'Free') { sel.innerHTML = '<option value="">— Free (no teacher) —</option>'; sel.disabled = true; $('#ceMsg').textContent = 'Free period — do not select a teacher.'; return; }
     sel.disabled = false;
     let list = [];
     try { list = await api('/api/timetable/available?day=' + encodeURIComponent(day) + '&period=' + period + '&class=' + encodeURIComponent(cls) + '&subject=' + encodeURIComponent(subj) + '&date=' + encodeURIComponent(date)); } catch (e) { $('#ceMsg').textContent = e.message; return; }
@@ -1279,10 +1421,10 @@ window.openTtCellEdit = async (day, period) => {
     sel.innerHTML = '<option value="">— Free (koi teacher nahi) —</option>'
       + free.map(t => `<option value="${t.id}" ${curId === t.id ? 'selected' : ''}>${esc(t.name)} (${esc(t.subjects || '')})</option>`).join('');
     $('#ceMsg').textContent = free.length
-      ? free.length + ' teacher(s) free hain is waqt (' + subj + ' ke liye) — busy ya chhuti wale teachers list mein nahi hain.'
-      : !isLeave && holderName ? 'Class ' + cls + ' ka ' + subj + ' pehle se ' + holderName + ' ko assign hai — ' + holderName + ' is waqt free nahi hain, period Free rakhein.'
-      : !isLeave && !holderName ? 'Class ' + cls + ' ka ' + subj + ' kisi teacher ko assign nahi hai — pehle Teacher ki assignments mein add karein.'
-      : 'Is waqt ' + subj + ' ka koi teacher free nahi hai — period Free rakhein ya kisi aur din/period se teacher badlein.';
+      ? free.length + ' teacher(s) are free right now (for ' + subj + ') — busy or on-leave teachers are not in the list.'
+      : !isLeave && holderName ? 'Class ' + cls + ' ' + subj + ' is already assigned to ' + holderName + ' — ' + holderName + ' is not free right now, keep the period Free.'
+      : !isLeave && !holderName ? 'Class ' + cls + ' ' + subj + ' is not assigned to any teacher — add it in the teacher’s assignments first.'
+      : 'No ' + subj + ' teacher is free right now — keep the period Free or change the teacher from another day/period.';
   };
   $('#ceSubject').onchange = fillTeachers;
   await fillTeachers();
@@ -1292,12 +1434,12 @@ window.openTtCellEdit = async (day, period) => {
       const teacherId = subject === 'Free' || !$('#ceTeacher').value ? null : Number($('#ceTeacher').value);
       const start = $('#ceStart').value, end = $('#ceEnd').value;
       if (isLeave) {
-        if (!teacherId) { alert('Substitute ke liye teacher chunein, ya “Clear Substitute” / “Set Free” dabayein.'); return; }
+        if (!teacherId) { alert('Choose a teacher for the substitute, or press “Clear Substitute” / “Set Free”.'); return; }
         await api('/api/timetable/substitute', { method: 'POST', body: JSON.stringify({ class_name: cls, day, period, date, teacher_id: teacherId }) });
-        closeModal(); alert('Substitute lag gaya — ' + date + ' ke liye. Weekly timetable nahi badla.');
+        closeModal(); alert('Substitute assigned — for ' + fmtD(date) + ' only. The weekly timetable has not changed.');
       } else {
         await api('/api/timetable/period', { method: 'POST', body: JSON.stringify({ class_name: cls, day, period, subject, teacher_id: teacherId, start_time: start, end_time: end }) });
-        closeModal(); alert('Period save ho gaya.');
+        closeModal(); alert('Period saved.');
       }
       loadTimetable();
     } catch (e) { alert(e.message); }
@@ -1306,10 +1448,10 @@ window.openTtCellEdit = async (day, period) => {
     try {
       if (hasSub || isLeave) {
         await api('/api/timetable/substitute', { method: 'POST', body: JSON.stringify({ class_name: cls, day, period, date, teacher_id: null }) });
-        closeModal(); alert('Substitute hata diya — period phir “Free — chhuti” dikhega.');
+        closeModal(); alert('Substitute removed — the period will show “Free — on leave” again.');
       } else {
         await api('/api/timetable/period', { method: 'POST', body: JSON.stringify({ class_name: cls, day, period, subject: 'Free', teacher_id: null }) });
-        closeModal(); alert('Period Free kar diya gaya.');
+        closeModal(); alert('Period set to Free.');
       }
       loadTimetable();
     } catch (e) { alert(e.message); }
@@ -1318,21 +1460,38 @@ window.openTtCellEdit = async (day, period) => {
 
 // ---- Leaving / Promoted (admin only) ----
 let leavingSearch = '';
+let lvPageLeft = 1, lvPagePromo = 1;
+const LV_PAGE_SIZE = 25;
 async function loadLeaving() {
   if (me.role !== 'admin') { $('#view').innerHTML = '<div class="card"><h3>Leaving / Promoted</h3><p>Only admin can see this.</p></div>'; return; }
   const [left, promos] = await Promise.all([api('/api/leaving?' + new URLSearchParams({ search: leavingSearch })), api('/api/promotions?' + new URLSearchParams({ search: leavingSearch }))]);
+  renderLeaving(left, promos);
+}
+// Paginated (25 per page each): the old code showed only the first 80 of
+// 225 promotions with no way to see the rest. Roll numbers are shown next
+// to names so duplicate names (e.g. Abdullah Ali twice) can be told apart.
+function renderLeaving(left, promos) {
+  const pageOf = (rows, page) => { const tp = Math.max(1, Math.ceil(rows.length / LV_PAGE_SIZE)); const p = Math.min(Math.max(1, page), tp); return { rows: rows.slice((p - 1) * LV_PAGE_SIZE, p * LV_PAGE_SIZE), page: p, totalPages: tp }; };
+  const L = pageOf(left, lvPageLeft); lvPageLeft = L.page;
+  const P = pageOf(promos, lvPagePromo); lvPagePromo = P.page;
+  const pagerHtml = (id, page, tp, total) => total > LV_PAGE_SIZE
+    ? `<div class="pager"><button id="${id}Prev" class="secondary" ${page <= 1 ? 'disabled' : ''}>← Previous</button><span>Page ${page} of ${tp} (${total} total)</span><button id="${id}Next" class="secondary" ${page >= tp ? 'disabled' : ''}>Next →</button></div>`
+    : `<p>${total} record(s).</p>`;
   $('#view').innerHTML = `<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">Search Leaving / Promoted</h3>
   <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:end">
-  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search (student naam / wajah / SLC / exam)</label><input id="lvSearch" placeholder="e.g. Ahmed, Lahore, SLC-2026-001, Annual Exam" value="${esc(leavingSearch)}"></div>
+  <div style="flex:1;min-width:220px"><label style="margin:0 0 4px">Search (student name / reason / SLC / exam)</label><input id="lvSearch" placeholder="e.g. Ahmed, Lahore, SLC-2026-001, Annual Exam" value="${esc(leavingSearch)}"></div>
   <button id="lvGo">Search</button><button id="lvClear" class="secondary">Clear</button></div>
   <p>${left.length} left + ${promos.length} promotions found</p></div>
   <div class="grid2">
-  <div class="card"><h3>Left School (${left.length})</h3><table><tr><th>Student</th><th>Last Class</th><th>Date</th><th>Reason</th><th>SLC</th></tr>${left.map(l=>`<tr><td>${esc(l.name)}</td><td>${esc(l.last_class)}</td><td>${esc(l.leaving_date)}</td><td>${esc(l.reason)}</td><td>${esc(l.slc_number)}</td></tr>`).join('')}</table></div>
-  <div class="card"><h3>Promotions (${promos.length})</h3><table><tr><th>Student</th><th>From → To</th><th>Exam</th><th>%</th></tr>${promos.slice(0,80).map(p=>`<tr><td>${esc(p.name)}</td><td>${esc(p.from_class)} → ${esc(p.to_class)}</td><td>${esc(p.exam)}</td><td>${p.percentage}%</td></tr>`).join('')}</table><p>Showing 80 of ${promos.length}.</p></div></div>`;
-  const lvDoSearch = () => { leavingSearch = ($('#lvSearch').value || '').trim(); loadLeaving(); };
+  <div class="card"><h3>Left School (${left.length})</h3><table><tr><th>Student</th><th>Last Class</th><th>Date</th><th>Reason</th><th>SLC</th></tr>${L.rows.map(l=>`<tr><td>${avatar(l.name, true)}${esc(l.name)}${l.roll_no ? ' (Roll ' + esc(l.roll_no) + ')' : ''}</td><td>${esc(l.last_class)}</td><td><span class="nowrap-date">${fmtD(l.leaving_date)}</span></td><td>${esc(l.reason)}</td><td>${esc(l.slc_number)}</td></tr>`).join('')}</table>${pagerHtml('lvL', L.page, L.totalPages, left.length)}</div>
+  <div class="card"><h3>Promotions (${promos.length})</h3><table><tr><th>Student</th><th>From → To</th><th>Exam</th><th>%</th></tr>${P.rows.map(p=>`<tr><td>${avatar(p.name, true)}${esc(p.name)}${p.roll_no ? ' (Roll ' + esc(p.roll_no) + ')' : ''}</td><td>${esc(p.from_class)} → ${esc(p.to_class)}</td><td>${esc(p.exam)}</td><td>${p.percentage}%</td></tr>`).join('')}</table>${pagerHtml('lvP', P.page, P.totalPages, promos.length)}</div></div>`;
+  const bindPager = (id, get, set) => { const pv = $('#' + id + 'Prev'), nx = $('#' + id + 'Next'); if (pv) pv.onclick = () => { set(get() - 1); renderLeaving(left, promos); }; if (nx) nx.onclick = () => { set(get() + 1); renderLeaving(left, promos); }; };
+  bindPager('lvL', () => lvPageLeft, v => { lvPageLeft = v; });
+  bindPager('lvP', () => lvPagePromo, v => { lvPagePromo = v; });
+  const lvDoSearch = () => { leavingSearch = ($('#lvSearch').value || '').trim(); lvPageLeft = 1; lvPagePromo = 1; loadLeaving(); };
   $('#lvGo').onclick = lvDoSearch;
   $('#lvSearch').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); lvDoSearch(); } };
-  $('#lvClear').onclick = () => { leavingSearch = ''; loadLeaving(); };
+  $('#lvClear').onclick = () => { leavingSearch = ''; lvPageLeft = 1; lvPagePromo = 1; loadLeaving(); };
   translateDom($('#view'));
 }
 
@@ -1342,21 +1501,21 @@ async function loadBackup() {
   const month = $('#monthInput').value, date = $('#todayInput').value;
   $('#view').innerHTML = `<div class="card"><h3>Backup &amp; Export — Admin only</h3>
   <div style="background:#fef3c7;border:1px solid #f59e0b;border-radius:10px;padding:12px;margin:10px 0">
-    <b>📦 Full Database Backup (ye backup hai)</b><br>
-    Ye button poori database file (.db) download karta hai — is mein students, attendance, fees, results, teachers, timetable, sab kuch hota hai.
-    Is file ko safe jagah (Google Drive / computer) save karein. Agar server ka data kharab ho jaye ya delete ho jaye, to isi file se data wapas laaya ja sakta hai.
-    Haftay mein aik dafa backup download karna behtareen aadat hai.
+    <b>📦 Full Database Backup (this is the backup)</b><br>
+    This button downloads the whole database file (.db) — it contains students, attendance, fees, results, teachers, timetable, everything.
+    Save this file somewhere safe (Google Drive / your computer). If the server data is damaged or deleted, the data can be restored from this file.
+    Downloading a backup once a week is a good habit.
   </div>
   <button id="dlBackup">Download Full Backup (.db)</button>
-  <h4>CSV Export (Excel mein khulta hai)</h4>
-  <p>CSV files mein Urdu/English naam safe tareeqay se save hote hain.</p>
+  <h4>CSV Export (opens in Excel)</h4>
+  <p>Urdu/English names are saved safely in CSV files.</p>
   <div style="display:flex;gap:8px;flex-wrap:wrap">
     <button id="expStu2" class="secondary">Export Students CSV</button>
     <button id="expFees2" class="secondary">Export Fees CSV (${month})</button>
     <button id="expRes2" class="secondary">Export Results CSV</button>
     <button id="expAtt2" class="secondary">Export Attendance CSV (${date})</button>
   </div>
-  <p style="font-size:13px;color:#64748b">Fees aur Attendance export ke liye upar wala Month / Date use hota hai — pehle woh set karein, phir Refresh dabayein.</p></div>`;
+  <p style="font-size:13px;color:#64748b">Fees and Attendance exports use the Month / Date above — set those first, then press Refresh.</p></div>`;
   $('#dlBackup').onclick = () => downloadFile('/api/backup', 'school-backup-' + date + '.db').catch(e => alert(e.message));
   $('#expStu2').onclick = () => downloadFile('/api/export/students', 'students.csv').catch(e => alert(e.message));
   $('#expFees2').onclick = () => downloadFile('/api/export/fees?month=' + month, 'fees-' + month + '.csv').catch(e => alert(e.message));

@@ -199,3 +199,97 @@ html[lang="ur"] .tabs button,html[lang="ur"] .bottom-nav button{line-height:2}
 .exam-acc.open .exam-acc-body{display:block}
 
 @media print{header,.tabs,.bottom-nav,.no-print{display:none!important}body{background:#fff}.hero{display:none}}
+
+/* ---- App layout: fixed left sidebar + main column (2026-12-01) ---- */
+.app-layout{display:flex;align-items:stretch;min-height:calc(100vh - 73px)}
+#sidebar{flex:0 0 248px;width:248px;background:linear-gradient(180deg,var(--board) 0%,var(--board-2) 100%);color:#fff;padding:16px 12px;position:sticky;top:0;height:100vh;overflow-y:auto;z-index:20}
+#sideNav{display:flex;flex-direction:column;gap:2px}
+.side-group{font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--gold-soft);opacity:.85;padding:14px 12px 5px}
+.side-group:first-child{padding-top:2px}
+.side-link{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:transparent;color:rgba(255,255,255,.92);border:0;border-radius:10px;padding:10px 12px;font-size:14px;font-weight:600;box-shadow:none}
+.side-link:hover{background:rgba(255,255,255,.13);transform:none;color:#fff}
+.side-link.active{background:var(--gold);color:#3a2a05}
+.side-link .ico{font-size:16px;width:22px;text-align:center;flex:0 0 22px}
+.app-main{flex:1;min-width:0}
+#menuBtn{display:none}
+@media(max-width:900px){
+  #menuBtn{display:inline-block}
+  #sidebar{position:fixed;left:0;top:0;bottom:0;height:100vh;transform:translateX(-105%);transition:transform .22s ease;box-shadow:0 0 40px rgba(0,0,0,.35)}
+  #sidebar.open{transform:none}
+  .app-layout{display:block}
+}
+/* Dashboard-only chrome: the hero + stat cards show only on the
+   Dashboard tab — other sections get their own full-width view. */
+#appView:not(.show-dashboard) #heroWrap,#appView:not(.show-dashboard) #dashCards{display:none}
+
+/* ---- Status pills (colour-coded everywhere) ---- */
+.pill{display:inline-block;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:700;border:1px solid transparent;white-space:nowrap}
+.pill-present,.pill-paid,.pill-active{background:var(--green-soft);color:#166534;border-color:#bbf7d0}
+.pill-absent{background:var(--red-soft);color:var(--red);border-color:#fecaca}
+.pill-late,.pill-pending,.pill-partial{background:var(--amber-soft);color:#92400e;border-color:#fde68a}
+.pill-leave{background:#dbeafe;color:#1d4ed8;border-color:#bfdbfe}
+.pill-left{background:#e5e7eb;color:#4b5563;border-color:#d1d5db}
+.pill-notmarked{background:#f3f4f6;color:#6b7280;border-color:#e5e7eb}
+
+/* ---- Initials avatars ---- */
+.avatar{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--board-2);color:#fff;font-size:12px;font-weight:800;margin-right:8px;vertical-align:middle;flex:0 0 30px}
+.avatar.sm{width:24px;height:24px;font-size:11px;margin-right:6px}
+
+/* ---- Attendance quick buttons (replaces plain dropdowns) ---- */
+.att-btns{display:inline-flex;gap:4px;flex-wrap:wrap}
+.att-btn{padding:6px 10px;font-size:12.5px;font-weight:700;border-radius:999px;border:1px solid var(--line);background:#fff;color:var(--ink-soft);box-shadow:none}
+.att-btn:hover{transform:none}
+.att-btn.on-present{background:#dcfce7;border-color:#16a34a;color:#166534}
+.att-btn.on-absent{background:#fee2e2;border-color:#b91c1c;color:#b91c1c}
+.att-btn.on-late{background:#fef3c7;border-color:#d97706;color:#92400e}
+.att-btn.on-leave{background:#dbeafe;border-color:#2563eb;color:#1d4ed8}
+
+/* ---- Pagination ---- */
+.pager{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0 2px}
+.pager span{font-size:13px;color:var(--muted);font-weight:600}
+.pager button{padding:7px 12px;font-size:13px}
+
+/* ---- Dashboard panels (donut, breakdown, timetable, alerts) ---- */
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.dash-grid .card{margin:0}
+@media(max-width:760px){.dash-grid{grid-template-columns:1fr}}
+.donut-wrap{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.donut-wrap svg{flex:0 0 auto}
+.donut-legend{font-size:14px;line-height:1.7}
+.tt-today td,.tt-today th{text-align:center}
+.tt-today td:first-child,.tt-today th:first-child{text-align:left}
+.alert-row{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid var(--line-soft);font-size:14px}
+.alert-row:last-child{border-bottom:0}
+
+/* ---- Split-screen login (2026-12-01) ---- */
+.login-wrap{max-width:860px;display:grid;grid-template-columns:1fr 1.1fr}
+.login-brand{display:flex;flex-direction:column;justify-content:center;padding:34px 30px}
+.brand-points{list-style:none;margin:18px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;font-size:14px;color:rgba(255,255,255,.92)}
+.brand-points li{line-height:1.5}
+@media(max-width:700px){.login-wrap{grid-template-columns:1fr;max-width:470px}}
+#tryDemoBtn{font-weight:700}
+
+/* ---- Dates never split across lines ---- */
+.nowrap-date{white-space:nowrap}
+
+/* ---- Real RTL Urdu mode (2026-12-01) ----
+   When Urdu is on, the whole layout flips right-to-left: sidebar moves
+   to the right, tables align right, dates stay on one line. The old
+   layout-stays-LTR rule is gone. */
+html[dir="rtl"] .app-layout{flex-direction:row-reverse}
+html[dir="rtl"] th,html[dir="rtl"] td{text-align:right}
+html[dir="rtl"] .tt-today td,html[dir="rtl"] .tt-today th{text-align:center}
+html[dir="rtl"] .tt-today td:first-child,html[dir="rtl"] .tt-today th:first-child{text-align:right}
+html[dir="rtl"] .side-link{flex-direction:row-reverse;text-align:right}
+html[dir="rtl"] .att-btns{flex-direction:row-reverse}
+html[dir="rtl"] .toolbar{flex-direction:row-reverse}
+html[dir="rtl"] .cards .card::before{left:auto;right:0}
+@media(max-width:900px){
+  html[dir="rtl"] #sidebar{left:auto;right:0;transform:translateX(105%)}
+  html[dir="rtl"] #sidebar.open{transform:none}
+}
+/* One clear readable Urdu font (Naskh, not calligraphic Nastaliq). */
+html[lang="ur"] body{font-family:'Noto Naskh Arabic','Inter',system-ui,sans-serif;line-height:1.8}
+html[lang="ur"] h1,html[lang="ur"] h2,html[lang="ur"] h3,html[lang="ur"] h4{font-family:'Noto Naskh Arabic','Fraunces',serif;line-height:1.8}
+html[lang="ur"] .tabs button,html[lang="ur"] .bottom-nav button{line-height:1.8}
+html[lang="ur"] .side-link{line-height:1.9}
