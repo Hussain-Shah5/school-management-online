@@ -136,6 +136,44 @@ CREATE TABLE IF NOT EXISTS parent_students (
   student_id INTEGER NOT NULL,
   PRIMARY KEY(parent_user_id, student_id)
 );
+-- Finance module (admin only): monthly salary payments, other expenses,
+-- donations & other income. Salary payments are one row per
+-- (teacher, month): salary_amount is snapshotted from teachers.salary,
+-- deduction reduces the payable amount, paid_amount is what was actually
+-- paid. Expenses and income are dated rows; their month is the YYYY-MM
+-- of the date. The full backup (.db download) includes these tables
+-- automatically, like every other table.
+CREATE TABLE IF NOT EXISTS salary_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  teacher_id INTEGER NOT NULL,
+  month TEXT NOT NULL,
+  salary_amount INTEGER NOT NULL DEFAULT 0,
+  deduction INTEGER NOT NULL DEFAULT 0,
+  paid_amount INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'unpaid',
+  payment_method TEXT DEFAULT '',
+  paid_date TEXT DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(teacher_id, month)
+);
+CREATE TABLE IF NOT EXISTS expenses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT NOT NULL,
+  category TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  amount INTEGER NOT NULL,
+  payment_method TEXT DEFAULT 'Cash',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS income_entries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  date TEXT NOT NULL,
+  type TEXT NOT NULL,
+  source TEXT NOT NULL DEFAULT '',
+  amount INTEGER NOT NULL,
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
 `);
 
 // ---------- helpers ----------
@@ -357,6 +395,71 @@ function seedNotifications() {
     if (made) console.log('seedNotifications: created ' + made + ' demo parent notification(s)');
     return made;
   } catch (e) { console.log('seedNotifications skipped: ' + e.message); return 0; }
+}
+
+// ---------- finance: constants + demo seed ----------
+// Expense categories: dropdown only in the UI (no free text), so reports
+// always group cleanly. Payment methods match the fees module exactly.
+const EXPENSE_CATEGORIES = ['Rent', 'Utilities', 'Stationery', 'Maintenance', 'Transport', 'Misc'];
+const FINANCE_METHODS = ['Cash', 'Bank', 'JazzCash', 'EasyPaisa'];
+const INCOME_TYPES = ['donation', 'other'];
+// Finance demo seed (Nov + a little Oct 2026): salaries for the 14
+// teachers (their existing salary values; ~half paid in Nov, all paid in
+// Oct), realistic expenses and donations. Runs once per database — a
+// settings flag makes it idempotent across restarts, and deleting a
+// seeded row does NOT bring it back. Never touches students, teachers,
+// fees or results (only reads teachers.salary).
+function seedFinance() {
+  try {
+    if (getSetting('finance_seeded_v1') === '1') return;
+    const teachers = db.prepare('SELECT id, salary FROM teachers ORDER BY id').all();
+    if (!teachers.length) return;
+    const now = new Date().toISOString();
+    const addPay = db.prepare(`INSERT OR IGNORE INTO salary_payments (teacher_id,month,salary_amount,deduction,paid_amount,status,payment_method,paid_date,created_at) VALUES (?,?,?,?,?,?,?,?,?)`);
+    // Oct 2026: all 14 paid in full on 2026-10-10.
+    for (const t of teachers) addPay.run(t.id, '2026-10', t.salary || 0, 0, t.salary || 0, 'paid', 'Bank', '2026-10-10', now);
+    // Nov 2026: first 7 (by id) paid in full on 2026-11-10, rest unpaid.
+    teachers.forEach((t, i) => {
+      const paid = i < 7;
+      addPay.run(t.id, '2026-11', t.salary || 0, 0, paid ? (t.salary || 0) : 0, paid ? 'paid' : 'unpaid', paid ? (i % 2 ? 'JazzCash' : 'Cash') : '', paid ? '2026-11-10' : '', now);
+    });
+    const addExp = db.prepare('INSERT INTO expenses (date,category,description,amount,payment_method,created_at) VALUES (?,?,?,?,?,?)');
+    const novExp = [
+      ['2026-11-01', 'Rent', 'School building rent — November', 45000, 'Bank'],
+      ['2026-11-05', 'Utilities', 'Electricity bill — November', 18500, 'JazzCash'],
+      ['2026-11-08', 'Stationery', 'Notebooks, pens and exam papers', 6200, 'Cash'],
+      ['2026-11-15', 'Maintenance', 'Classroom fans repair + whiteboard', 9500, 'Cash'],
+      ['2026-11-20', 'Transport', 'School van fuel — November', 8000, 'Cash'],
+    ];
+    for (const e of novExp) addExp.run(...e, now);
+    addExp.run('2026-10-01', 'Rent', 'School building rent — October', 45000, 'Bank', now);
+    addExp.run('2026-10-06', 'Utilities', 'Electricity bill — October', 16200, 'JazzCash', now);
+    const addInc = db.prepare('INSERT INTO income_entries (date,type,source,amount,note,created_at) VALUES (?,?,?,?,?,?)');
+    addInc.run('2026-11-12', 'donation', 'Chaudhry Muhammad Aslam (parent)', 25000, 'Donation for new library books', now);
+    addInc.run('2026-11-20', 'donation', 'Anonymous well-wisher', 10000, 'Donation for classroom fans', now);
+    addInc.run('2026-10-15', 'donation', 'Malik Abdul Rehman (parent)', 15000, 'Donation for school function', now);
+    db.prepare("INSERT INTO settings (key,value) VALUES ('finance_seeded_v1','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value").run();
+    console.log('seedFinance: seeded Nov 2026 salaries (7/14 paid), expenses and donations');
+  } catch (e) { console.log('seedFinance skipped: ' + e.message); }
+}
+// Monthly finance summary — the single source of truth for the Finance
+// tab AND the payroll total: salariesPaid here is SUM(paid_amount) over
+// paid rows, exactly what the payroll table adds up to. Fees collected
+// comes from the same fees table the Fees tab uses, so the two can never
+// disagree.
+function financeSummary(month) {
+  const fees = db.prepare('SELECT COALESCE(SUM(amount),0) total, COALESCE(SUM(paid),0) collected FROM fees WHERE month=?').get(month);
+  const inc = db.prepare("SELECT COALESCE(SUM(CASE WHEN type='donation' THEN amount ELSE 0 END),0) donations, COALESCE(SUM(CASE WHEN type='other' THEN amount ELSE 0 END),0) otherIncome FROM income_entries WHERE substr(date,1,7)=?").get(month);
+  const sal = db.prepare("SELECT COALESCE(SUM(paid_amount),0) paid, COUNT(*) total, COALESCE(SUM(CASE WHEN status='paid' THEN 1 ELSE 0 END),0) paidCount FROM salary_payments WHERE month=?").get(month);
+  const exp = db.prepare('SELECT COALESCE(SUM(amount),0) total, COUNT(*) n FROM expenses WHERE substr(date,1,7)=?').get(month);
+  const income = fees.collected + inc.donations + inc.otherIncome;
+  const expenses = sal.paid + exp.total;
+  return {
+    month, feesCollected: fees.collected, feesTotal: fees.total,
+    donations: inc.donations, otherIncome: inc.otherIncome, income,
+    salariesPaid: sal.paid, salariesPaidCount: sal.paidCount, salariesTotal: sal.total,
+    expensesOther: exp.total, expensesCount: exp.n, expenses, net: income - expenses,
+  };
 }
 
 // ---------- one teacher = one subject ----------
@@ -1076,6 +1179,7 @@ ensureStudentBFormColumn();
 ensureRoleAccounts();
 ensureParentStudents();
 seedNotifications();
+seedFinance();
 cleanTeacherAssignments();
 dedupeClassSubjectAssignments();
 fixTimetableConflicts();
@@ -1953,6 +2057,204 @@ app.post('/api/timetable/substitute', requireAdmin, (req, res) => {
     ON CONFLICT(class_name,date,period) DO UPDATE SET teacher_id=excluded.teacher_id, subject=excluded.subject, start_time=excluded.start_time, end_time=excluded.end_time`)
     .run(cls, day, period, date, teacherId, subject, times[0], times[1]);
   res.json({ ok: true, substitute: teacher.name, subject, date });
+});
+
+// ---------- finance (admin only) ----------
+// Teachers and parents never see the Finance tab and get 403 from every
+// endpoint here (requireAdmin). Salaries are admin-only everywhere else
+// too — the teacher profile endpoint already strips them.
+function validMonth(m) { return typeof m === 'string' && /^\d{4}-\d{2}$/.test(m); }
+function validDate(d) { return typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && !isNaN(new Date(d + 'T00:00:00')); }
+app.get('/api/finance/summary', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  res.json(financeSummary(month));
+});
+// Payroll: every teacher with their monthly salary (from teachers.salary;
+// 0 if never set — admin can set it inline), the month's payment row
+// (status, deduction, payable, method, paid date). Teachers with no row
+// yet for the month show as unpaid.
+app.get('/api/finance/payroll', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const teachers = db.prepare('SELECT id, name, designation, salary FROM teachers ORDER BY name').all();
+  const rows = teachers.map(t => {
+    const p = db.prepare('SELECT * FROM salary_payments WHERE teacher_id=? AND month=?').get(t.id, month);
+    const salary = t.salary || 0;
+    const deduction = p ? p.deduction : 0;
+    return {
+      teacher_id: t.id, name: t.name, designation: t.designation, salary,
+      deduction, payable: Math.max(0, salary - deduction),
+      status: p ? p.status : 'unpaid', paid_amount: p ? p.paid_amount : 0,
+      payment_method: p ? p.payment_method : '', paid_date: p ? p.paid_date : '',
+    };
+  });
+  res.json(rows);
+});
+// Mark a salary paid for a month. paid_amount = salary − deduction.
+// Optional deduction (e.g. absent days) is stored on the same row.
+app.post('/api/finance/payroll/:teacherId/pay', requireAdmin, (req, res) => {
+  const month = (req.body || {}).month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const method = (req.body || {}).method || 'Cash';
+  if (!FINANCE_METHODS.includes(method)) return res.status(400).json({ error: 'Method must be Cash, Bank, JazzCash or EasyPaisa' });
+  const deduction = Math.max(0, Math.floor(Number((req.body || {}).deduction) || 0));
+  const t = db.prepare('SELECT * FROM teachers WHERE id=?').get(req.params.teacherId);
+  if (!t) return res.status(404).json({ error: 'Teacher not found' });
+  const salary = t.salary || 0;
+  if (salary <= 0) return res.status(400).json({ error: t.name + ' ki salary set nahi hai — pehle salary set karein (Payroll mein salary wale box se ya teacher profile se).' });
+  if (deduction > salary) return res.status(400).json({ error: 'Deduction salary (Rs ' + salary.toLocaleString() + ') se zyada nahi ho sakti.' });
+  const payable = salary - deduction;
+  db.prepare(`INSERT INTO salary_payments (teacher_id,month,salary_amount,deduction,paid_amount,status,payment_method,paid_date,created_at) VALUES (?,?,?,?,?,'paid',?,?,?)
+    ON CONFLICT(teacher_id,month) DO UPDATE SET salary_amount=excluded.salary_amount, deduction=excluded.deduction, paid_amount=excluded.paid_amount, status='paid', payment_method=excluded.payment_method, paid_date=excluded.paid_date`)
+    .run(t.id, month, salary, deduction, payable, method, new Date().toISOString().slice(0, 10), new Date().toISOString());
+  res.json({ ok: true, teacher: t.name, month, salary, deduction, paid_amount: payable, method });
+});
+// Undo a salary payment (back to unpaid). The deduction stays recorded.
+app.post('/api/finance/payroll/:teacherId/undo', requireAdmin, (req, res) => {
+  const month = (req.body || {}).month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const t = db.prepare('SELECT * FROM teachers WHERE id=?').get(req.params.teacherId);
+  if (!t) return res.status(404).json({ error: 'Teacher not found' });
+  db.prepare(`INSERT INTO salary_payments (teacher_id,month,salary_amount,deduction,paid_amount,status,payment_method,paid_date,created_at) VALUES (?,?,?,0,0,'unpaid','','',?)
+    ON CONFLICT(teacher_id,month) DO UPDATE SET paid_amount=0, status='unpaid', payment_method='', paid_date=''`)
+    .run(t.id, month, t.salary || 0, new Date().toISOString());
+  res.json({ ok: true, teacher: t.name, month, status: 'unpaid' });
+});
+// Set / change the deduction for a month (unpaid rows only — a paid row
+// must be undone first, so a paid amount is never silently rewritten).
+app.post('/api/finance/payroll/:teacherId/deduction', requireAdmin, (req, res) => {
+  const month = (req.body || {}).month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const deduction = Math.max(0, Math.floor(Number((req.body || {}).deduction) || 0));
+  const t = db.prepare('SELECT * FROM teachers WHERE id=?').get(req.params.teacherId);
+  if (!t) return res.status(404).json({ error: 'Teacher not found' });
+  const salary = t.salary || 0;
+  if (deduction > salary) return res.status(400).json({ error: 'Deduction salary (Rs ' + salary.toLocaleString() + ') se zyada nahi ho sakti.' });
+  const p = db.prepare('SELECT * FROM salary_payments WHERE teacher_id=? AND month=?').get(t.id, month);
+  if (p && p.status === 'paid') return res.status(400).json({ error: 'Ye salary pehle se paid hai — deduction badalne ke liye pehle Undo karein, phir deduction set karke dobara Mark Paid karein.' });
+  db.prepare(`INSERT INTO salary_payments (teacher_id,month,salary_amount,deduction,paid_amount,status,payment_method,paid_date,created_at) VALUES (?,?,?,? ,0,'unpaid','','',?)
+    ON CONFLICT(teacher_id,month) DO UPDATE SET salary_amount=excluded.salary_amount, deduction=excluded.deduction`)
+    .run(t.id, month, salary, deduction, new Date().toISOString());
+  res.json({ ok: true, teacher: t.name, month, deduction, payable: Math.max(0, salary - deduction) });
+});
+// Set a teacher's monthly salary (inline from the payroll table). Unpaid
+// rows for the same month pick up the new salary_amount at once; paid
+// rows keep the amount that was actually paid.
+app.post('/api/finance/payroll/:teacherId/salary', requireAdmin, (req, res) => {
+  const month = (req.body || {}).month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const salary = Math.max(0, Math.floor(Number((req.body || {}).salary) || 0));
+  const t = db.prepare('SELECT * FROM teachers WHERE id=?').get(req.params.teacherId);
+  if (!t) return res.status(404).json({ error: 'Teacher not found' });
+  db.prepare('UPDATE teachers SET salary=? WHERE id=?').run(salary, t.id);
+  db.prepare("UPDATE salary_payments SET salary_amount=? WHERE teacher_id=? AND month=? AND status='unpaid'").run(salary, t.id, month);
+  res.json({ ok: true, teacher: t.name, salary });
+});
+// Expenses (admin only). Category is dropdown-only in the UI; the server
+// refuses anything outside the list.
+app.get('/api/finance/expenses', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const rows = db.prepare('SELECT * FROM expenses WHERE substr(date,1,7)=? ORDER BY date, id').all(month);
+  res.json({ month, rows, total: rows.reduce((a, r) => a + r.amount, 0) });
+});
+app.post('/api/finance/expenses', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  if (!validDate(b.date)) return res.status(400).json({ error: 'Date sahi dein (YYYY-MM-DD).' });
+  if (!EXPENSE_CATEGORIES.includes(b.category)) return res.status(400).json({ error: 'Category sirf in mein se ho sakti hai: ' + EXPENSE_CATEGORIES.join(', ') });
+  const amount = Math.floor(Number(b.amount) || 0);
+  if (amount <= 0) return res.status(400).json({ error: 'Amount 0 se zyada ho.' });
+  const method = b.payment_method || 'Cash';
+  if (!FINANCE_METHODS.includes(method)) return res.status(400).json({ error: 'Method must be Cash, Bank, JazzCash or EasyPaisa' });
+  const r = db.prepare('INSERT INTO expenses (date,category,description,amount,payment_method,created_at) VALUES (?,?,?,?,?,?)')
+    .run(b.date, b.category, String(b.description || '').trim(), amount, method, new Date().toISOString());
+  res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+app.put('/api/finance/expenses/:id', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const old = db.prepare('SELECT * FROM expenses WHERE id=?').get(req.params.id);
+  if (!old) return res.status(404).json({ error: 'Expense not found' });
+  const date = b.date || old.date, category = b.category || old.category;
+  if (!validDate(date)) return res.status(400).json({ error: 'Date sahi dein (YYYY-MM-DD).' });
+  if (!EXPENSE_CATEGORIES.includes(category)) return res.status(400).json({ error: 'Category sirf in mein se ho sakti hai: ' + EXPENSE_CATEGORIES.join(', ') });
+  const amount = Math.floor(Number(b.amount != null ? b.amount : old.amount) || 0);
+  if (amount <= 0) return res.status(400).json({ error: 'Amount 0 se zyada ho.' });
+  const method = b.payment_method || old.payment_method || 'Cash';
+  if (!FINANCE_METHODS.includes(method)) return res.status(400).json({ error: 'Method must be Cash, Bank, JazzCash or EasyPaisa' });
+  db.prepare('UPDATE expenses SET date=?, category=?, description=?, amount=?, payment_method=? WHERE id=?')
+    .run(date, category, String(b.description != null ? b.description : old.description).trim(), amount, method, req.params.id);
+  res.json({ ok: true });
+});
+app.delete('/api/finance/expenses/:id', requireAdmin, (req, res) => {
+  const r = db.prepare('DELETE FROM expenses WHERE id=?').run(req.params.id);
+  if (!r.changes) return res.status(404).json({ error: 'Expense not found' });
+  res.json({ ok: true });
+});
+// Donations & other income (admin only). Type is 'donation' or 'other'.
+app.get('/api/finance/income', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const rows = db.prepare('SELECT * FROM income_entries WHERE substr(date,1,7)=? ORDER BY date, id').all(month);
+  res.json({ month, rows, total: rows.reduce((a, r) => a + r.amount, 0), donations: rows.filter(r => r.type === 'donation').reduce((a, r) => a + r.amount, 0), other: rows.filter(r => r.type === 'other').reduce((a, r) => a + r.amount, 0) });
+});
+app.post('/api/finance/income', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  if (!validDate(b.date)) return res.status(400).json({ error: 'Date sahi dein (YYYY-MM-DD).' });
+  if (!INCOME_TYPES.includes(b.type)) return res.status(400).json({ error: 'Type sirf Donation ya Other Income ho sakta hai.' });
+  const amount = Math.floor(Number(b.amount) || 0);
+  if (amount <= 0) return res.status(400).json({ error: 'Amount 0 se zyada ho.' });
+  if (!String(b.source || '').trim()) return res.status(400).json({ error: 'Source / donor name zaroori hai.' });
+  const r = db.prepare('INSERT INTO income_entries (date,type,source,amount,note,created_at) VALUES (?,?,?,?,?,?)')
+    .run(b.date, b.type, String(b.source).trim(), amount, String(b.note || '').trim(), new Date().toISOString());
+  res.json({ ok: true, id: Number(r.lastInsertRowid) });
+});
+app.put('/api/finance/income/:id', requireAdmin, (req, res) => {
+  const b = req.body || {};
+  const old = db.prepare('SELECT * FROM income_entries WHERE id=?').get(req.params.id);
+  if (!old) return res.status(404).json({ error: 'Income entry not found' });
+  const date = b.date || old.date, type = b.type || old.type;
+  if (!validDate(date)) return res.status(400).json({ error: 'Date sahi dein (YYYY-MM-DD).' });
+  if (!INCOME_TYPES.includes(type)) return res.status(400).json({ error: 'Type sirf Donation ya Other Income ho sakta hai.' });
+  const amount = Math.floor(Number(b.amount != null ? b.amount : old.amount) || 0);
+  if (amount <= 0) return res.status(400).json({ error: 'Amount 0 se zyada ho.' });
+  const source = String(b.source != null ? b.source : old.source).trim();
+  if (!source) return res.status(400).json({ error: 'Source / donor name zaroori hai.' });
+  db.prepare('UPDATE income_entries SET date=?, type=?, source=?, amount=?, note=? WHERE id=?')
+    .run(date, type, source, amount, String(b.note != null ? b.note : old.note).trim(), req.params.id);
+  res.json({ ok: true });
+});
+app.delete('/api/finance/income/:id', requireAdmin, (req, res) => {
+  const r = db.prepare('DELETE FROM income_entries WHERE id=?').run(req.params.id);
+  if (!r.changes) return res.status(404).json({ error: 'Income entry not found' });
+  res.json({ ok: true });
+});
+// Finance CSV exports (admin only) — same sendCsv helper as the rest.
+app.get('/api/export/salaries', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const teachers = db.prepare('SELECT id, name, designation, salary FROM teachers ORDER BY name').all();
+  const rows = teachers.map(t => {
+    const p = db.prepare('SELECT * FROM salary_payments WHERE teacher_id=? AND month=?').get(t.id, month);
+    const salary = t.salary || 0, ded = p ? p.deduction : 0;
+    return [t.name, t.designation, month, salary, ded, Math.max(0, salary - ded), p ? p.status : 'unpaid', p ? p.paid_amount : 0, p ? p.payment_method : '', p ? p.paid_date : ''];
+  });
+  sendCsv(res, 'salaries-' + month + '.csv', ['Teacher', 'Designation', 'Month', 'Salary (Rs)', 'Deduction (Rs)', 'Payable (Rs)', 'Status', 'Paid Amount (Rs)', 'Payment Method', 'Paid Date'],
+    rows);
+});
+app.get('/api/export/expenses', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const rows = db.prepare('SELECT * FROM expenses WHERE substr(date,1,7)=? ORDER BY date, id').all(month);
+  sendCsv(res, 'expenses-' + month + '.csv', ['Date', 'Category', 'Description', 'Amount (Rs)', 'Payment Method'],
+    rows.map(e => [e.date, e.category, e.description, e.amount, e.payment_method]));
+});
+app.get('/api/export/income', requireAdmin, (req, res) => {
+  const month = req.query.month || monthPKT();
+  if (!validMonth(month)) return res.status(400).json({ error: 'month required (YYYY-MM)' });
+  const rows = db.prepare('SELECT * FROM income_entries WHERE substr(date,1,7)=? ORDER BY date, id').all(month);
+  sendCsv(res, 'income-' + month + '.csv', ['Date', 'Type', 'Source / Donor', 'Amount (Rs)', 'Note'],
+    rows.map(e => [e.date, e.type === 'donation' ? 'Donation' : 'Other Income', e.source, e.amount, e.note || '']));
 });
 
 // ---------- export & backup (admin only) ----------
