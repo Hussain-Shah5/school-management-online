@@ -269,6 +269,11 @@ html[lang="ur"] .tabs button,html[lang="ur"] .bottom-nav button{line-height:2}
 @media(max-width:700px){.login-wrap{grid-template-columns:1fr;max-width:470px}}
 #tryDemoBtn{font-weight:700}
 
+/* ---- Finance (inline salary / deduction inputs) ---- */
+.fin-num{width:120px;display:inline-block}
+select.fin-num{width:110px}
+.fin-sm{padding:6px 10px;font-size:12.5px}
+
 /* ---- Dates never split across lines ---- */
 .nowrap-date{white-space:nowrap}
 

@@ -22,7 +22,7 @@ const downloadFile = async (url, filename) => {
 };
 let me = null, tab = 'dashboard', studentsCache = [], teachersCache = [], myClasses = [];
 let loginRole = 'admin';
-const TABS_ADMIN = [['dashboard','tabDashboard'],['students','tabStudents'],['attendance','tabAttendance'],['staffAttendance','tabStaffAttendance'],['fees','tabFees'],['results','tabResults'],['teachers','tabTeachers'],['timetable','tabTimetable'],['leaving','tabLeaving'],['notifications','tabNotifications'],['backup','tabBackup']];
+const TABS_ADMIN = [['dashboard','tabDashboard'],['students','tabStudents'],['attendance','tabAttendance'],['staffAttendance','tabStaffAttendance'],['fees','tabFees'],['finance','tabFinance'],['results','tabResults'],['teachers','tabTeachers'],['timetable','tabTimetable'],['leaving','tabLeaving'],['notifications','tabNotifications'],['backup','tabBackup']];
 const TABS_TEACHER = [['dashboard','tabDashboard'],['attendance','tabMyAttendance'],['staffAttendance','tabMyStaffAttendance'],['teachers','tabMyProfile'],['timetable','tabMyTimetable']];
 const TABS_PARENT = [['dashboard','tabDashboard'],['students','tabMyChild'],['notifications','tabNotifications'],['timetable','tabChildTimetable']];
 const tabsFor = () => me && me.role === 'teacher' ? TABS_TEACHER : me && me.role === 'parent' ? TABS_PARENT : TABS_ADMIN;
@@ -42,10 +42,28 @@ if (lang !== 'ur') lang = 'en';
 const I18N = {
   en: {
     tabDashboard: 'Dashboard', tabStudents: 'Students', tabAttendance: 'Attendance', tabStaffAttendance: 'Staff Attendance',
-    tabFees: 'Fees', tabResults: 'Results', tabTeachers: 'Teachers & Staff', tabTimetable: 'Timetable',
+    tabFees: 'Fees', tabFinance: 'Finance', tabResults: 'Results', tabTeachers: 'Teachers & Staff', tabTimetable: 'Timetable',
     tabLeaving: 'Leaving / Promoted', tabBackup: 'Backup & Export', tabNotifications: 'Notifications',
     tabMyAttendance: 'My Attendance', tabMyStaffAttendance: 'My Staff Attendance', tabMyProfile: 'My Profile',
     tabMyTimetable: 'My Timetable', tabMyChild: 'My Child', tabChildTimetable: 'Child Timetable',
+    finSummary: 'Monthly summary', finIncome: 'Income', finExpenses: 'Expenses', finNet: 'Net (Income − Expenses)',
+    finFeesCollected: 'Fees collected', finDonations: 'Donations', finOtherIncome: 'Other income',
+    finSalariesPaid: 'Salaries paid', finOtherExpenses: 'Other expenses',
+    finPayroll: 'Salary / Payroll', finSalary: 'Monthly salary', finDeduction: 'Deduction',
+    finPayable: 'Payable', finPaidAmount: 'Paid amount', finMethod: 'Method', finPaidDate: 'Paid date',
+    finMarkPaid: 'Mark Paid', finUndo: 'Undo', finSetSalary: 'Set salary', finSetDeduction: 'Set deduction',
+    finExpensesTitle: 'Expenses', finIncomeTitle: 'Donations & Other Income',
+    finAddExpense: '+ Add Expense', finAddIncome: '+ Add Donation / Income',
+    finDate: 'Date', finCategory: 'Category', finDescription: 'Description', finAmount: 'Amount (Rs)',
+    finSource: 'Source / Donor', finType: 'Type', finNote: 'Note', finDonation: 'Donation', finOther: 'Other Income',
+    finTotal: 'Total', finPaid: 'Paid', finUnpaid: 'Unpaid', finTeacher: 'Teacher', finDesignation: 'Designation',
+    finStatus: 'Status', finActions: 'Actions', finOf: 'of', finStaff: 'staff paid',
+    finNoSalary: 'Salary not set — set it here, then Mark Paid.',
+    finBreakdown: 'Income = fees collected + donations + other income. Expenses = salaries paid + other expenses.',
+    finExportSalaries: 'Export Salaries CSV', finExportExpenses: 'Export Expenses CSV', finExportIncome: 'Export Income CSV',
+    finEditExpense: 'Edit Expense', finEditIncome: 'Edit Donation / Income',
+    finCatRent: 'Rent', finCatUtilities: 'Utilities (electricity / gas / water)', finCatStationery: 'Stationery',
+    finCatMaintenance: 'Maintenance', finCatTransport: 'Transport', finCatMisc: 'Misc',
     cardActiveStudents: 'Active Students', cardPresentToday: 'Present Today', cardTeachers: 'Teachers',
     cardFeesCollected: 'Fees Collected', cardFeesPending: 'Fees Pending', cardLeftSchool: 'Left School',
     cardPromoted: 'Promoted', cardStaffPresent: 'Staff Present Today',
@@ -75,10 +93,28 @@ const I18N = {
   },
   ur: {
     tabDashboard: 'ڈیش بورڈ', tabStudents: 'طلبہ', tabAttendance: 'حاضری', tabStaffAttendance: 'اسٹاف حاضری',
-    tabFees: 'فیس', tabResults: 'نتائج', tabTeachers: 'اساتذہ اور اسٹاف', tabTimetable: 'ٹائم ٹیبل',
+    tabFees: 'فیس', tabFinance: 'مالیات', tabResults: 'نتائج', tabTeachers: 'اساتذہ اور اسٹاف', tabTimetable: 'ٹائم ٹیبل',
     tabLeaving: 'سکول چھوڑنے والے / ترقی پانے والے', tabBackup: 'بیک اپ اور ایکسپورٹ', tabNotifications: 'نوٹیفکیشن',
     tabMyAttendance: 'میری حاضری', tabMyStaffAttendance: 'میری اسٹاف حاضری', tabMyProfile: 'میری پروفائل',
     tabMyTimetable: 'میرا ٹائم ٹیبل', tabMyChild: 'میرا بچہ', tabChildTimetable: 'بچے کا ٹائم ٹیبل',
+    finSummary: 'ماہانہ خلاصہ', finIncome: 'آمدنی', finExpenses: 'اخراجات', finNet: 'بچت (آمدنی − اخراجات)',
+    finFeesCollected: 'فیس وصول شدہ', finDonations: 'عطیات', finOtherIncome: 'دیگر آمدنی',
+    finSalariesPaid: 'تنخواہیں ادا شدہ', finOtherExpenses: 'دیگر اخراجات',
+    finPayroll: 'تنخواہ / پے رول', finSalary: 'ماہانہ تنخواہ', finDeduction: 'کٹوتی',
+    finPayable: 'قابل ادائیگی', finPaidAmount: 'ادا شدہ رقم', finMethod: 'طریقہ', finPaidDate: 'ادائیگی کی تاریخ',
+    finMarkPaid: 'ادا شدہ نشان زد کریں', finUndo: 'واپس کریں', finSetSalary: 'تنخواہ مقرر کریں', finSetDeduction: 'کٹوتی مقرر کریں',
+    finExpensesTitle: 'اخراجات', finIncomeTitle: 'عطیات اور دیگر آمدنی',
+    finAddExpense: '+ خرچ شامل کریں', finAddIncome: '+ عطیہ / آمدنی شامل کریں',
+    finDate: 'تاریخ', finCategory: 'زمرہ', finDescription: 'تفصیل', finAmount: 'رقم (روپے)',
+    finSource: 'ذریعہ / عطیہ دہندہ', finType: 'قسم', finNote: 'نوٹ', finDonation: 'عطیہ', finOther: 'دیگر آمدنی',
+    finTotal: 'کل', finPaid: 'ادا شدہ', finUnpaid: 'بقایا', finTeacher: 'استاد', finDesignation: 'عہدہ',
+    finStatus: 'حالت', finActions: 'کارروائی', finOf: 'میں سے', finStaff: 'اسٹاف کو تنخواہ ملی',
+    finNoSalary: 'تنخواہ مقرر نہیں ہے — یہاں مقرر کریں، پھر ادا شدہ نشان زد کریں۔',
+    finBreakdown: 'آمدنی = وصول شدہ فیس + عطیات + دیگر آمدنی۔ اخراجات = ادا شدہ تنخواہیں + دیگر اخراجات۔',
+    finExportSalaries: 'تنخواہیں CSV ایکسپورٹ کریں', finExportExpenses: 'اخراجات CSV ایکسپورٹ کریں', finExportIncome: 'آمدنی CSV ایکسپورٹ کریں',
+    finEditExpense: 'خرچ میں ترمیم کریں', finEditIncome: 'عطیہ / آمدنی میں ترمیم کریں',
+    finCatRent: 'کرایہ', finCatUtilities: 'بجلی / گیس / پانی', finCatStationery: 'اسٹیشنری',
+    finCatMaintenance: 'مرمت', finCatTransport: 'ٹرانسپورٹ', finCatMisc: 'متفرق',
     cardActiveStudents: 'فعال طلبہ', cardPresentToday: 'آج حاضر', cardTeachers: 'اساتذہ',
     cardFeesCollected: 'فیس وصول شدہ', cardFeesPending: 'فیس بقایا', cardLeftSchool: 'سکول چھوڑ گئے',
     cardPromoted: 'ترقی پانے والے', cardStaffPresent: 'آج حاضر اسٹاف',
@@ -343,13 +379,13 @@ $('#refreshBtn').onclick = () => refreshDashboard();
 $('#todayInput').onchange = () => refreshDashboard();
 $('#monthInput').onchange = () => refreshDashboard();
 // Sidebar icons per tab (emoji, matching the existing 🔔/🏫 style).
-const TAB_ICONS = { dashboard: '📊', students: '👥', attendance: '✅', staffAttendance: '🧑‍🏫', fees: '💰', results: '📝', teachers: '👨‍🏫', timetable: '🗓️', leaving: '🚪', notifications: '🔔', backup: '💾' };
+const TAB_ICONS = { dashboard: '📊', students: '👥', attendance: '✅', staffAttendance: '🧑‍🏫', fees: '💰', finance: '💼', results: '📝', teachers: '👨‍🏫', timetable: '🗓️', leaving: '🚪', notifications: '🔔', backup: '💾' };
 // Sidebar groups: admin Main / Manage / System, teacher Main / My,
 // parent Main / More — only groups that have tabs are shown.
 const TAB_GROUPS = {
   dashboard: ['Main', 'Main', 'Main'], students: ['Main', null, 'Main'],
   attendance: ['Main', 'Main', null], staffAttendance: ['Main', 'Main', null],
-  fees: ['Main', null, null], results: ['Main', null, null],
+  fees: ['Main', null, null], finance: ['Manage', null, null], results: ['Main', null, null],
   teachers: ['Manage', 'My', null], timetable: ['Manage', 'My', 'More'],
   leaving: ['Manage', null, null], notifications: ['System', null, 'More'],
   backup: ['System', null, null],
@@ -378,7 +414,7 @@ function loadTab(t) {
   // the Dashboard tab — other sections no longer sit below the dashboard.
   const av = $('#appView');
   if (av) av.classList.toggle('show-dashboard', t === 'dashboard');
-  ({ dashboard: loadDashboard, students: loadStudents, attendance: loadAttendance, staffAttendance: loadStaffAttendance, fees: loadFees, results: loadResults, teachers: loadTeachers, timetable: loadTimetable, leaving: loadLeaving, notifications: loadNotifications, backup: loadBackup })[t]();
+  ({ dashboard: loadDashboard, students: loadStudents, attendance: loadAttendance, staffAttendance: loadStaffAttendance, fees: loadFees, finance: loadFinance, results: loadResults, teachers: loadTeachers, timetable: loadTimetable, leaving: loadLeaving, notifications: loadNotifications, backup: loadBackup })[t]();
 }
 
 window.markNotifRead = async (id) => {
@@ -1495,6 +1531,148 @@ function renderLeaving(left, promos) {
   translateDom($('#view'));
 }
 
+// ---- Finance (admin only) ----
+// Monthly summary + salary/payroll + expenses + donations/other income.
+// Teachers and parents never see this tab (it is not in their tab list)
+// and every /api/finance/* endpoint is requireAdmin (403 otherwise).
+// The month comes from the toolbar Month picker — changing it reloads
+// this tab with that month's figures.
+const FIN_METHODS = ['Cash', 'Bank', 'JazzCash', 'EasyPaisa'];
+const FIN_CATEGORIES = ['Rent', 'Utilities', 'Stationery', 'Maintenance', 'Transport', 'Misc'];
+const finCat = (c) => ({ Rent: t('finCatRent'), Utilities: t('finCatUtilities'), Stationery: t('finCatStationery'), Maintenance: t('finCatMaintenance'), Transport: t('finCatTransport'), Misc: t('finCatMisc') })[c] || c;
+const finTypeLabel = (ty) => ty === 'donation' ? t('finDonation') : t('finOther');
+const finRs = (n) => 'Rs ' + Number(n || 0).toLocaleString();
+async function loadFinance() {
+  if (me.role !== 'admin') { $('#view').innerHTML = `<div class="card"><h3>${esc(t('tabFinance'))}</h3><p>Only admin can see finance.</p></div>`; return; }
+  const month = $('#monthInput').value;
+  const [sum, payroll, exp, inc] = await Promise.all([
+    api('/api/finance/summary?month=' + month),
+    api('/api/finance/payroll?month=' + month),
+    api('/api/finance/expenses?month=' + month),
+    api('/api/finance/income?month=' + month),
+  ]);
+  const netColor = sum.net < 0 ? '#b91c1c' : '#166534';
+  $('#view').innerHTML = `
+  <div class="card"><h3 style="margin-top:0">💼 ${esc(t('tabFinance'))} — ${esc(month)}</h3>
+  <p style="font-size:13px;color:var(--muted)">${esc(t('finBreakdown'))}</p>
+  <div class="cards" style="margin:10px 0 4px">
+    <div class="card"><b>${finRs(sum.income)}</b><span>${esc(t('finIncome'))}</span></div>
+    <div class="card"><b>${finRs(sum.expenses)}</b><span>${esc(t('finExpenses'))}</span></div>
+    <div class="card"><b style="color:${netColor}">${finRs(sum.net)}</b><span>${esc(t('finNet'))}</span></div>
+  </div>
+  <div class="progress-row"><span>${esc(t('finFeesCollected'))}</span><div class="bar"><i style="width:${sum.income ? Math.min(100, sum.feesCollected / sum.income * 100) : 0}%"></i></div><b>${finRs(sum.feesCollected)}</b></div>
+  <div class="progress-row"><span>${esc(t('finDonations'))}</span><div class="bar"><i style="width:${sum.income ? Math.min(100, sum.donations / sum.income * 100) : 0}%"></i></div><b>${finRs(sum.donations)}</b></div>
+  <div class="progress-row"><span>${esc(t('finOtherIncome'))}</span><div class="bar"><i style="width:${sum.income ? Math.min(100, sum.otherIncome / sum.income * 100) : 0}%"></i></div><b>${finRs(sum.otherIncome)}</b></div>
+  <div class="progress-row"><span>${esc(t('finSalariesPaid'))} (${sum.salariesPaidCount} ${esc(t('finOf'))} ${sum.salariesTotal})</span><div class="bar"><i style="width:${sum.expenses ? Math.min(100, sum.salariesPaid / sum.expenses * 100) : 0}%"></i></div><b>${finRs(sum.salariesPaid)}</b></div>
+  <div class="progress-row"><span>${esc(t('finOtherExpenses'))} (${exp.rows.length})</span><div class="bar"><i style="width:${sum.expenses ? Math.min(100, sum.expensesOther / sum.expenses * 100) : 0}%"></i></div><b>${finRs(sum.expensesOther)}</b></div>
+  </div>
+
+  <div class="card"><h3>${esc(t('finPayroll'))} — ${esc(month)}</h3>
+  <p style="font-size:13px;color:var(--muted)">${sum.salariesPaidCount} ${esc(t('finOf'))} ${payroll.length} ${esc(t('finStaff'))} • ${esc(t('finSalariesPaid'))}: <b>${finRs(sum.salariesPaid)}</b> (this total must match the summary above — both come from the same paid rows).</p>
+  <div style="overflow-x:auto"><table><tr><th>${esc(t('finTeacher'))}</th><th>${esc(t('finDesignation'))}</th><th>${esc(t('finSalary'))}</th><th>${esc(t('finDeduction'))}</th><th>${esc(t('finPayable'))}</th><th>${esc(t('finStatus'))}</th><th>${esc(t('finPaidAmount'))}</th><th>${esc(t('finActions'))}</th></tr>
+  ${payroll.map(p => `<tr>
+    <td>${avatar(p.name, true)}${esc(p.name)}</td><td>${esc(p.designation || '—')}</td>
+    <td><input type="number" min="0" step="500" value="${p.salary}" id="salAmt-${p.teacher_id}" class="fin-num"> <button class="secondary fin-sm" onclick="setFinSalary(${p.teacher_id})">${esc(t('finSetSalary'))}</button>${p.salary <= 0 ? `<br><small style="color:#b91c1c">${esc(t('finNoSalary'))}</small>` : ''}</td>
+    <td><input type="number" min="0" step="100" value="${p.deduction}" id="dedAmt-${p.teacher_id}" class="fin-num"> <button class="secondary fin-sm" onclick="setFinDeduction(${p.teacher_id})">${esc(t('finSetDeduction'))}</button></td>
+    <td><b>${finRs(p.payable)}</b></td>
+    <td>${p.status === 'paid' ? statusPill('Paid') : statusPill('Pending')}</td>
+    <td>${p.status === 'paid' ? finRs(p.paid_amount) + '<br><small>' + esc(p.payment_method || '') + (p.paid_date ? ' • <span class="nowrap-date">' + fmtD(p.paid_date) + '</span>' : '') + '</small>' : '—'}</td>
+    <td>${p.status === 'paid'
+      ? `<button class="secondary" onclick="undoFinPaid(${p.teacher_id})">${esc(t('finUndo'))}</button>`
+      : `<select id="payMethod-${p.teacher_id}" class="fin-num">${FIN_METHODS.map(m => `<option>${m}</option>`).join('')}</select> <button onclick="markFinPaid(${p.teacher_id})">${esc(t('finMarkPaid'))}</button>`}</td>
+  </tr>`).join('')}</table></div>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px"><button id="expSal" class="secondary">${esc(t('finExportSalaries'))}</button></div></div>
+
+  <div class="card"><h3>${esc(t('finExpensesTitle'))} — ${esc(month)} (${esc(t('finTotal'))}: ${finRs(exp.total)})</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="addExp">${esc(t('finAddExpense'))}</button><button id="expExp" class="secondary">${esc(t('finExportExpenses'))}</button></div>
+  <div style="overflow-x:auto"><table><tr><th>${esc(t('finDate'))}</th><th>${esc(t('finCategory'))}</th><th>${esc(t('finDescription'))}</th><th>${esc(t('finAmount'))}</th><th>${esc(t('finMethod'))}</th><th>${esc(t('finActions'))}</th></tr>
+  ${exp.rows.map(e => `<tr><td><span class="nowrap-date">${fmtD(e.date)}</span></td><td>${esc(finCat(e.category))}</td><td>${esc(e.description || '—')}</td><td>${finRs(e.amount)}</td><td>${esc(e.payment_method || '—')}</td><td><button class="secondary" onclick="finExpenseForm(${e.id})">Edit</button> <button class="danger" onclick="deleteFinExpense(${e.id})">Delete</button></td></tr>`).join('') || `<tr><td colspan="6">No expenses this month yet.</td></tr>`}</table></div></div>
+
+  <div class="card"><h3>${esc(t('finIncomeTitle'))} — ${esc(month)} (${esc(t('finTotal'))}: ${finRs(inc.total)} — ${esc(t('finDonations'))} ${finRs(inc.donations)} • ${esc(t('finOtherIncome'))} ${finRs(inc.other)})</h3>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px"><button id="addInc">${esc(t('finAddIncome'))}</button><button id="expInc" class="secondary">${esc(t('finExportIncome'))}</button></div>
+  <div style="overflow-x:auto"><table><tr><th>${esc(t('finDate'))}</th><th>${esc(t('finType'))}</th><th>${esc(t('finSource'))}</th><th>${esc(t('finAmount'))}</th><th>${esc(t('finNote'))}</th><th>${esc(t('finActions'))}</th></tr>
+  ${inc.rows.map(e => `<tr><td><span class="nowrap-date">${fmtD(e.date)}</span></td><td>${esc(finTypeLabel(e.type))}</td><td>${esc(e.source)}</td><td>${finRs(e.amount)}</td><td>${esc(e.note || '—')}</td><td><button class="secondary" onclick="finIncomeForm(${e.id})">Edit</button> <button class="danger" onclick="deleteFinIncome(${e.id})">Delete</button></td></tr>`).join('') || `<tr><td colspan="6">No donations or other income this month yet.</td></tr>`}</table></div></div>`;
+  $('#expSal').onclick = () => downloadFile('/api/export/salaries?month=' + month, 'salaries-' + month + '.csv').catch(e => alert(e.message));
+  $('#expExp').onclick = () => downloadFile('/api/export/expenses?month=' + month, 'expenses-' + month + '.csv').catch(e => alert(e.message));
+  $('#expInc').onclick = () => downloadFile('/api/export/income?month=' + month, 'income-' + month + '.csv').catch(e => alert(e.message));
+  $('#addExp').onclick = () => finExpenseForm(null);
+  $('#addInc').onclick = () => finIncomeForm(null);
+  translateDom($('#view'));
+}
+// Payroll actions (admin only — the server re-checks the role).
+window.setFinSalary = async (tid) => {
+  try { await api('/api/finance/payroll/' + tid + '/salary', { method: 'POST', body: JSON.stringify({ month: $('#monthInput').value, salary: +$('#salAmt-' + tid).value || 0 }) }); loadFinance(); }
+  catch (e) { alert(e.message); }
+};
+window.setFinDeduction = async (tid) => {
+  try { await api('/api/finance/payroll/' + tid + '/deduction', { method: 'POST', body: JSON.stringify({ month: $('#monthInput').value, deduction: +$('#dedAmt-' + tid).value || 0 }) }); loadFinance(); }
+  catch (e) { alert(e.message); }
+};
+window.markFinPaid = async (tid) => {
+  try {
+    const r = await api('/api/finance/payroll/' + tid + '/pay', { method: 'POST', body: JSON.stringify({ month: $('#monthInput').value, deduction: +$('#dedAmt-' + tid).value || 0, method: $('#payMethod-' + tid).value }) });
+    alert(r.teacher + ' — salary paid: ' + finRs(r.paid_amount) + ' (' + r.method + ').');
+    loadFinance();
+  } catch (e) { alert(e.message); }
+};
+window.undoFinPaid = async (tid) => {
+  if (!confirm('Undo this salary payment? It will go back to Unpaid.')) return;
+  try { await api('/api/finance/payroll/' + tid + '/undo', { method: 'POST', body: JSON.stringify({ month: $('#monthInput').value }) }); loadFinance(); }
+  catch (e) { alert(e.message); }
+};
+// Expense add / edit form (admin only). Category is a dropdown — no free text.
+window.finExpenseForm = async (id) => {
+  let e = null;
+  if (id) { const month = $('#monthInput').value; const d = await api('/api/finance/expenses?month=' + month); e = d.rows.find(x => x.id === id) || null; }
+  e = e || {};
+  openModal(`<h3>${e.id ? esc(t('finEditExpense')) : esc(t('finAddExpense'))}</h3>
+  <label>${esc(t('finDate'))}</label><input id="fe_date" type="date" value="${esc(e.date || $('#todayInput').value)}">
+  <label>${esc(t('finCategory'))}</label><select id="fe_cat">${FIN_CATEGORIES.map(c => `<option value="${c}" ${c === e.category ? 'selected' : ''}>${esc(finCat(c))}</option>`).join('')}</select>
+  <label>${esc(t('finDescription'))}</label><input id="fe_desc" placeholder="e.g. Electricity bill — November" value="${esc(e.description || '')}">
+  <label>${esc(t('finAmount'))}</label><input id="fe_amt" type="number" min="1" value="${e.amount || ''}">
+  <label>${esc(t('finMethod'))}</label><select id="fe_method">${FIN_METHODS.map(m => `<option ${m === (e.payment_method || 'Cash') ? 'selected' : ''}>${m}</option>`).join('')}</select>
+  <div style="display:flex;gap:8px;margin-top:12px"><button id="fe_save">${esc(t('saveBtn'))}</button><button class="secondary" onclick="closeModal()">${esc(t('cancelBtn'))}</button></div>`);
+  $('#fe_save').onclick = async () => {
+    try {
+      const body = { date: $('#fe_date').value, category: $('#fe_cat').value, description: $('#fe_desc').value.trim(), amount: +$('#fe_amt').value, payment_method: $('#fe_method').value };
+      if (e.id) await api('/api/finance/expenses/' + e.id, { method: 'PUT', body: JSON.stringify(body) });
+      else await api('/api/finance/expenses', { method: 'POST', body: JSON.stringify(body) });
+      closeModal(); loadFinance();
+    } catch (err) { alert(err.message); }
+  };
+};
+window.deleteFinExpense = async (id) => {
+  if (!confirm('Delete this expense? This cannot be undone.')) return;
+  try { await api('/api/finance/expenses/' + id, { method: 'DELETE' }); loadFinance(); }
+  catch (e) { alert(e.message); }
+};
+// Donation / other income add / edit form (admin only).
+window.finIncomeForm = async (id) => {
+  let e = null;
+  if (id) { const month = $('#monthInput').value; const d = await api('/api/finance/income?month=' + month); e = d.rows.find(x => x.id === id) || null; }
+  e = e || {};
+  openModal(`<h3>${e.id ? esc(t('finEditIncome')) : esc(t('finAddIncome'))}</h3>
+  <label>${esc(t('finDate'))}</label><input id="fi_date" type="date" value="${esc(e.date || $('#todayInput').value)}">
+  <label>${esc(t('finType'))}</label><select id="fi_type"><option value="donation" ${e.type === 'donation' || !e.type ? 'selected' : ''}>${esc(t('finDonation'))}</option><option value="other" ${e.type === 'other' ? 'selected' : ''}>${esc(t('finOther'))}</option></select>
+  <label>${esc(t('finSource'))}</label><input id="fi_source" placeholder="e.g. Chaudhry Muhammad Aslam (parent)" value="${esc(e.source || '')}">
+  <label>${esc(t('finAmount'))}</label><input id="fi_amt" type="number" min="1" value="${e.amount || ''}">
+  <label>${esc(t('finNote'))}</label><input id="fi_note" placeholder="e.g. Donation for new library books" value="${esc(e.note || '')}">
+  <div style="display:flex;gap:8px;margin-top:12px"><button id="fi_save">${esc(t('saveBtn'))}</button><button class="secondary" onclick="closeModal()">${esc(t('cancelBtn'))}</button></div>`);
+  $('#fi_save').onclick = async () => {
+    try {
+      const body = { date: $('#fi_date').value, type: $('#fi_type').value, source: $('#fi_source').value.trim(), amount: +$('#fi_amt').value, note: $('#fi_note').value.trim() };
+      if (e.id) await api('/api/finance/income/' + e.id, { method: 'PUT', body: JSON.stringify(body) });
+      else await api('/api/finance/income', { method: 'POST', body: JSON.stringify(body) });
+      closeModal(); loadFinance();
+    } catch (err) { alert(err.message); }
+  };
+};
+window.deleteFinIncome = async (id) => {
+  if (!confirm('Delete this income entry? This cannot be undone.')) return;
+  try { await api('/api/finance/income/' + id, { method: 'DELETE' }); loadFinance(); }
+  catch (e) { alert(e.message); }
+};
+
 // ---- Backup & Export (admin only) ----
 async function loadBackup() {
   if (me.role !== 'admin') { $('#view').innerHTML = '<div class="card"><h3>Backup & Export</h3><p>Only admin can use backup and export.</p></div>'; return; }
@@ -1514,6 +1692,9 @@ async function loadBackup() {
     <button id="expFees2" class="secondary">Export Fees CSV (${month})</button>
     <button id="expRes2" class="secondary">Export Results CSV</button>
     <button id="expAtt2" class="secondary">Export Attendance CSV (${date})</button>
+    <button id="expSal2" class="secondary">Export Salaries CSV (${month})</button>
+    <button id="expExp2" class="secondary">Export Expenses CSV (${month})</button>
+    <button id="expInc2" class="secondary">Export Income CSV (${month})</button>
   </div>
   <p style="font-size:13px;color:#64748b">Fees and Attendance exports use the Month / Date above — set those first, then press Refresh.</p></div>`;
   $('#dlBackup').onclick = () => downloadFile('/api/backup', 'school-backup-' + date + '.db').catch(e => alert(e.message));
@@ -1521,6 +1702,9 @@ async function loadBackup() {
   $('#expFees2').onclick = () => downloadFile('/api/export/fees?month=' + month, 'fees-' + month + '.csv').catch(e => alert(e.message));
   $('#expRes2').onclick = () => downloadFile('/api/export/results?exam=Mid Term 2026', 'results.csv').catch(e => alert(e.message));
   $('#expAtt2').onclick = () => downloadFile('/api/export/attendance?date=' + date, 'attendance-' + date + '.csv').catch(e => alert(e.message));
+  $('#expSal2').onclick = () => downloadFile('/api/export/salaries?month=' + month, 'salaries-' + month + '.csv').catch(e => alert(e.message));
+  $('#expExp2').onclick = () => downloadFile('/api/export/expenses?month=' + month, 'expenses-' + month + '.csv').catch(e => alert(e.message));
+  $('#expInc2').onclick = () => downloadFile('/api/export/income?month=' + month, 'income-' + month + '.csv').catch(e => alert(e.message));
   translateDom($('#view'));
 }
 function openModal(html) { $('#modalBody').innerHTML = html; $('#modal').classList.remove('hidden'); translateDom($('#modalBody')); }
